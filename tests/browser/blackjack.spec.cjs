@@ -34,8 +34,42 @@ test('Stand completes the round and reveals the dealer hand', async ({ page }) =
 	await page.getByRole('button', { name: 'Stand' }).click();
 
 	await expect(page.locator('.notice-result')).toBeVisible();
+	await expect(page.locator('#result-overlay')).toBeVisible();
 	await expect(page.getByText('Hole card hidden')).toHaveCount(0);
 	expect(await page.locator('.dealer-area .playing-card').count()).toBeGreaterThanOrEqual(2);
+});
+
+test('Win overlay shows the net gain and can deal the next hand', async ({ page }) => {
+	await dealPlayableHand(page);
+	await page.getByRole('button', { name: 'Hit' }).click();
+	await page.getByRole('button', { name: 'Stand' }).click();
+
+	await expect(page.locator('#result-overlay')).toHaveAttribute('data-outcome', 'win');
+	await expect(page.locator('.result-dialog')).toContainText('A win at the table');
+	await expect(page.locator('.result-amount')).toHaveText('+£10.00');
+	await page.getByRole('button', { name: 'Next hand' }).click();
+	await expect(page.locator('#result-overlay')).toHaveCount(0);
+	await expect(page.getByRole('button', { name: 'Hit' })).toBeVisible();
+});
+
+test('Surrender overlay shows the net loss and can be dismissed', async ({ page }) => {
+	await dealPlayableHand(page);
+	await page.getByRole('button', { name: 'Surrender' }).click();
+
+	await expect(page.locator('#result-overlay')).toHaveAttribute('data-outcome', 'loss');
+	await expect(page.locator('.result-amount')).toHaveText('-£5.00');
+	await page.keyboard.press('Escape');
+	await expect(page.locator('#result-overlay')).toBeHidden();
+	await expect(page.getByRole('button', { name: 'Deal cards' })).toBeVisible();
+});
+
+test('Push overlay shows an even bankroll result', async ({ page }) => {
+	await dealPlayableHand(page);
+	await page.getByRole('button', { name: 'Stand' }).click();
+
+	await expect(page.locator('#result-overlay')).toHaveAttribute('data-outcome', 'push');
+	await expect(page.locator('.result-dialog')).toContainText('An even round');
+	await expect(page.locator('.result-amount')).toHaveText('+£0.00');
 });
 
 test('Double doubles the practice wager and ends the hand after one card', async ({ page }) => {
@@ -86,6 +120,7 @@ test('Advice toggle and new-session buttons update the displayed state', async (
 test('Table rule variants apply between hands and reset the shoe and count', async ({ page }) => {
 	await dealPlayableHand(page);
 	await page.getByRole('button', { name: 'Stand' }).click();
+	await page.getByRole('button', { name: 'Dismiss' }).click();
 
 	const countCard = page.locator('.status-card').filter({ hasText: 'Running count' });
 	await expect(countCard.locator('strong')).not.toHaveText('0');
@@ -133,4 +168,87 @@ test('Table rules stay locked during a hand, including direct handler posts', as
 	const responseBody = await response.text();
 	expect(responseBody).toContain('Finish the current hand before changing table rules.');
 	expect(responseBody).toContain('Rules are locked until this hand is finished.');
+});
+
+test('all views fit mobile, tablet, and desktop widths without horizontal scrolling', async ({ page }) => {
+	const viewports = [
+		{ name: 'mobile', width: 360, height: 800 },
+		{ name: 'tablet', width: 768, height: 1024 },
+		{ name: 'desktop', width: 1440, height: 1000 }
+	];
+	const routes = [
+		{ path: '/', selector: '.game-shell' },
+		{ path: '/Privacy', selector: '.info-page' },
+		{ path: '/Error', selector: '.error-page' }
+	];
+
+	for (const viewport of viewports) {
+		await page.setViewportSize({ width: viewport.width, height: viewport.height });
+		for (const route of routes) {
+			await page.goto(route.path);
+			await expect(page.locator(route.selector)).toBeVisible();
+			const hasNoHorizontalOverflow = await page.evaluate(() =>
+				document.documentElement.scrollWidth <= document.documentElement.clientWidth);
+			expect(hasNoHorizontalOverflow, `${route.path} overflows at ${viewport.name}`).toBe(true);
+		}
+	}
+});
+
+test('valid form submissions show the busy overlay and block duplicate input', async ({ page }) => {
+	await dealPlayableHand(page);
+
+	let releaseRequest;
+	let markRequestStarted;
+	const requestStarted = new Promise(resolve => { markRequestStarted = resolve; });
+	const requestGate = new Promise(resolve => { releaseRequest = resolve; });
+	let reportBusyState;
+	const busyStateAtSubmit = new Promise(resolve => { reportBusyState = resolve; });
+	await page.exposeFunction('reportBusyState', state => reportBusyState(state));
+	await page.evaluate(() => {
+		document.addEventListener('submit', event => {
+			const overlay = document.querySelector('#busy-overlay');
+			window.reportBusyState({
+				overlayVisible: !overlay.hidden && getComputedStyle(overlay).display !== 'none',
+				overlayAriaHidden: overlay.getAttribute('aria-hidden'),
+				focusedOnOverlay: document.activeElement === overlay.querySelector('.busy-dialog'),
+				submitDisabled: event.submitter.disabled,
+				mainInert: document.querySelector('.site-main').inert
+			});
+		}, { once: true });
+	});
+	await page.route('**/*', async route => {
+		const requestUrl = new URL(route.request().url());
+		if (requestUrl.searchParams.get('handler') === 'Action') {
+			markRequestStarted();
+			await requestGate;
+		}
+		await route.continue();
+	});
+
+	const hitButton = page.getByRole('button', { name: 'Hit' });
+	const submission = hitButton.click();
+	try {
+		await requestStarted;
+		const state = await busyStateAtSubmit;
+		expect(state).toEqual({
+			overlayVisible: true,
+			overlayAriaHidden: 'false',
+			focusedOnOverlay: true,
+			submitDisabled: true,
+			mainInert: true
+		});
+	} finally {
+		releaseRequest();
+	}
+	await submission;
+	await expect(page.locator('#busy-overlay')).toBeHidden();
+});
+
+test('invalid wager leaves the busy overlay hidden for browser validation', async ({ page }) => {
+	await page.goto('/');
+	await page.getByLabel('Practice wager').fill('0');
+	await page.getByRole('button', { name: 'Deal cards' }).click();
+
+	await expect(page.locator('#busy-overlay')).toBeHidden();
+	await expect(page.getByLabel('Practice wager')).toBeFocused();
 });

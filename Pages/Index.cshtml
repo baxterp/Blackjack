@@ -66,7 +66,7 @@
                 @foreach (var card in Model.DealerCards)
                 {
                     <div class="playing-card @(card.IsRed ? "card-red" : "")">
-                        <span class="card-corner">@card.Rank<br />@card.Suit</span>
+                        <span class="card-corner"><span class="card-rank">@card.Rank</span><span class="card-suit">@card.Suit</span></span>
                         <span class="card-center">@card.Suit</span>
                     </div>
                 }
@@ -115,7 +115,7 @@
                             @foreach (var card in hand.Cards)
                             {
                                 <div class="playing-card @(card.IsRed ? "card-red" : "")">
-                                    <span class="card-corner">@card.Rank<br />@card.Suit</span>
+                                        <span class="card-corner"><span class="card-rank">@card.Rank</span><span class="card-suit">@card.Suit</span></span>
                                     <span class="card-center">@card.Suit</span>
                                 </div>
                             }
@@ -131,6 +131,24 @@
         <div class="notice notice-result" role="status">@Model.ResultMessage</div>
     }
 
+    @if (Model.IsComplete)
+    {
+        <div class="result-overlay" id="result-overlay" data-outcome="@Model.OutcomeTone" aria-hidden="false">
+            <div class="result-backdrop"></div>
+            <section class="result-dialog result-@Model.OutcomeTone" role="dialog" aria-modal="true" aria-labelledby="result-title" aria-describedby="result-description" tabindex="-1">
+                <button class="result-close" type="button" data-dismiss-result aria-label="Review the table">×</button>
+                <p class="eyebrow">HAND COMPLETE</p>
+                <h2 id="result-title">@Model.OutcomeTitle</h2>
+                <p class="result-amount">@(Model.NetResult >= 0 ? "+" : "-")£@Math.Abs(Model.NetResult).ToString("0.00")</p>
+                <p id="result-description" class="panel-note">@Model.ResultMessage</p>
+                <div class="result-actions">
+                    <button type="button" class="button button-secondary" data-dismiss-result>Dismiss</button>
+                    <button type="submit" class="button button-primary" form="deal-form">Next hand</button>
+                </div>
+            </section>
+        </div>
+    }
+
     <div class="below-table-grid">
         <section class="panel action-panel">
             <div class="panel-heading">
@@ -142,12 +160,12 @@
 
             @if (!Model.HasRound || Model.IsComplete)
             {
-                <form method="post" asp-page-handler="Deal" class="deal-form">
+                <form method="post" asp-page-handler="Deal" class="deal-form" id="deal-form">
                     <label asp-for="Wager">Practice wager</label>
                     <div class="wager-controls">
                         <div class="currency-input">
                             <span>£</span>
-                            <input asp-for="Wager" min="1" max="500" step="1" inputmode="decimal" />
+                            <input asp-for="Wager" type="number" min="1" max="500" step="1" inputmode="decimal" />
                         </div>
                         <button type="submit" class="button button-primary">Deal cards</button>
                     </div>

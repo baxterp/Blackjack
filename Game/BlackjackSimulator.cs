@@ -39,10 +39,13 @@ public sealed class BlackjackSimulator(ICardRandomSource randomSource)
             table.CountedCardIndices.Clear();
         }
 
+        var startingBankroll = table.Bankroll;
         table.Bankroll -= wager;
         var round = new BlackjackRound
         {
             Rules = table.Rules,
+            StartingBankroll = startingBankroll,
+            StartingWager = wager,
             PlayerHands = [new Hand { Wager = wager }]
         };
         round.PlayerHands[0].Cards.Add(table.Shoe.Draw());
@@ -258,6 +261,13 @@ public sealed class BlackjackSimulator(ICardRandomSource randomSource)
             }
         }
 
+        round.NetResult = table.Bankroll - round.StartingBankroll;
+        round.Outcome = round.NetResult switch
+        {
+            > 0 => RoundOutcome.Win,
+            < 0 => RoundOutcome.Loss,
+            _ => RoundOutcome.Push
+        };
         round.IsComplete = true;
         round.ResultMessage = BuildResult(round, dealerHasBlackjack);
     }

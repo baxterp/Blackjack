@@ -47,6 +47,9 @@ public sealed class IndexModel(
     public bool DealerHoleHidden { get; private set; }
     public int? DealerTotal { get; private set; }
     public string? ResultMessage { get; private set; }
+    public decimal NetResult { get; private set; }
+    public string OutcomeTitle { get; private set; } = string.Empty;
+    public string OutcomeTone { get; private set; } = string.Empty;
     public string? Message { get; private set; }
     public string? BasicAdvice { get; private set; }
     public string? CountAdvice { get; private set; }
@@ -251,9 +254,20 @@ public sealed class IndexModel(
         }
 
         IsComplete = round.IsComplete;
+        Wager = round.StartingWager;
         DealerHoleHidden = !round.DealerRevealed;
         DealerTotal = round.DealerRevealed ? round.DealerValue : null;
         ResultMessage = round.ResultMessage;
+        if (round.IsComplete)
+        {
+            NetResult = round.NetResult;
+            (OutcomeTitle, OutcomeTone) = round.Outcome switch
+            {
+                RoundOutcome.Win => ("A win at the table", "win"),
+                RoundOutcome.Loss => ("The dealer takes this one", "loss"),
+                _ => ("An even round", "push")
+            };
+        }
         DealerCards = round.DealerCards
             .Take(round.DealerRevealed ? round.DealerCards.Count : 1)
             .Select(ToViewModel)

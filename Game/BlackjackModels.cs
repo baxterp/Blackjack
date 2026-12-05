@@ -19,6 +19,14 @@ public enum PlayerAction
     Surrender
 }
 
+public enum RoundOutcome
+{
+    Pending,
+    Win,
+    Loss,
+    Push
+}
+
 public interface ICardRandomSource
 {
     int Next(int maxValue);
@@ -163,6 +171,10 @@ public sealed class BlackjackRound
     public Shoe Shoe { get; set; } = new();
     public List<Hand> PlayerHands { get; set; } = [];
     public List<Card> DealerCards { get; set; } = [];
+    public decimal StartingBankroll { get; set; }
+    public decimal StartingWager { get; set; }
+    public decimal NetResult { get; set; }
+    public RoundOutcome Outcome { get; set; }
     public int ActiveHandIndex { get; set; }
     public bool IsComplete { get; set; }
     public bool DealerRevealed { get; set; }
