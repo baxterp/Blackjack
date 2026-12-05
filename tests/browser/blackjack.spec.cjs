@@ -1,0 +1,136 @@
+// @ts-nocheck
+const { test, expect } = require('@playwright/test');
+
+async function dealPlayableHand(page) {
+	await page.goto('/');
+
+	for (let attempt = 0; attempt < 20; attempt++) {
+		await page.getByRole('button', { name: 'Deal cards' }).click();
+		if (await page.getByRole('button', { name: 'Hit' }).isVisible().catch(() => false)) {
+			return;
+		}
+	}
+
+	throw new Error('Could not deal a hand that requires a player action.');
+}
+
+test('Hit draws a card and keeps the dealer hole card hidden until the round ends', async ({ page }) => {
+	await dealPlayableHand(page);
+	await expect(page.getByText('Hole card hidden')).toBeVisible();
+
+	const cardsBefore = await page.locator('.player-hand .playing-card').count();
+	await page.getByRole('button', { name: 'Hit' }).click();
+	await expect(page.locator('.player-hand .playing-card')).toHaveCount(cardsBefore + 1);
+
+	if (await page.locator('.notice-result').count()) {
+		await expect(page.getByText('Hole card hidden')).toHaveCount(0);
+	} else {
+		await expect(page.getByText('Hole card hidden')).toBeVisible();
+	}
+});
+
+test('Stand completes the round and reveals the dealer hand', async ({ page }) => {
+	await dealPlayableHand(page);
+	await page.getByRole('button', { name: 'Stand' }).click();
+
+	await expect(page.locator('.notice-result')).toBeVisible();
+	await expect(page.getByText('Hole card hidden')).toHaveCount(0);
+	expect(await page.locator('.dealer-area .playing-card').count()).toBeGreaterThanOrEqual(2);
+});
+
+test('Double doubles the practice wager and ends the hand after one card', async ({ page }) => {
+	await dealPlayableHand(page);
+	await expect(page.getByRole('button', { name: 'Double' })).toBeEnabled();
+	await page.getByRole('button', { name: 'Double' }).click();
+
+	await expect(page.locator('.player-hand .playing-card')).toHaveCount(3);
+	await expect(page.locator('.player-hand')).toContainText('wager £20.00');
+	await expect(page.locator('.notice-result')).toBeVisible();
+});
+
+test('Split creates two hands from a pair', async ({ page }) => {
+	await dealPlayableHand(page);
+	await page.getByRole('button', { name: 'Split' }).click();
+
+	await expect(page.locator('.player-hand')).toHaveCount(2);
+	if (await page.locator('.notice-result').count()) {
+		await expect(page.getByText('Hole card hidden')).toHaveCount(0);
+	} else {
+		await expect(page.getByText('Hole card hidden')).toBeVisible();
+	}
+});
+
+test('Surrender resolves the hand and reveals the dealer cards', async ({ page }) => {
+	await dealPlayableHand(page);
+	await page.getByRole('button', { name: 'Surrender' }).click();
+
+	await expect(page.locator('.player-hand')).toContainText('Surrendered');
+	await expect(page.locator('.notice-result')).toBeVisible();
+	await expect(page.getByText('Hole card hidden')).toHaveCount(0);
+});
+
+test('Advice toggle and new-session buttons update the displayed state', async ({ page }) => {
+	await page.goto('/');
+	await page.getByRole('button', { name: 'Turn off' }).click();
+	await expect(page.getByText('Advice is off.')).toBeVisible();
+
+	await page.getByRole('button', { name: 'Turn on' }).click();
+	await expect(page.getByText('Deal a hand to see a basic-strategy suggestion and eligible count deviations.')).toBeVisible();
+
+	await dealPlayableHand(page);
+	await page.getByRole('button', { name: 'New session' }).click();
+	await expect(page.getByText('£500.00')).toBeVisible();
+	await expect(page.getByText('Place a practice wager to deal the next round.')).toBeVisible();
+});
+
+test('Table rule variants apply between hands and reset the shoe and count', async ({ page }) => {
+	await dealPlayableHand(page);
+	await page.getByRole('button', { name: 'Stand' }).click();
+
+	const countCard = page.locator('.status-card').filter({ hasText: 'Running count' });
+	await expect(countCard.locator('strong')).not.toHaveText('0');
+
+	await page.locator('#DeckCount').selectOption('1');
+	await page.locator('#BlackjackPayout').selectOption('1.2');
+	await page.locator('#MaximumSplitHands').selectOption('2');
+	await page.getByLabel('Dealer hits soft 17').check();
+	await page.getByLabel('Allow double after split').uncheck();
+	await page.getByLabel('Allow surrender').uncheck();
+	await page.getByRole('button', { name: 'Apply rules' }).click();
+
+	await expect(page.locator('.active-rules')).toContainText('1 deck ·');
+	await expect(page.locator('.active-rules')).toContainText('dealer hits soft 17');
+	await expect(page.locator('.active-rules')).toContainText('6:5 blackjack');
+	await expect(page.locator('.active-rules')).toContainText('2 split hands max');
+	await expect(page.locator('.active-rules')).toContainText('no double after split');
+	await expect(page.locator('.active-rules')).toContainText('no surrender');
+	await expect(page.locator('.status-card').filter({ hasText: 'Shoe remaining' }).locator('strong')).toHaveText('52');
+	await expect(countCard.locator('strong')).toHaveText('0');
+
+	await page.getByRole('button', { name: 'Deal cards' }).click();
+	await expect(page.locator('.advice-panel')).toContainText('Selected table rules: 1 deck');
+	await expect(page.locator('.advice-panel')).toContainText('dealer hits soft 17');
+	await expect(page.locator('.advice-panel')).toContainText('6:5 blackjack');
+});
+
+test('Table rules stay locked during a hand, including direct handler posts', async ({ page }) => {
+	await dealPlayableHand(page);
+	await expect(page.getByRole('button', { name: 'Apply rules' })).toHaveCount(0);
+	await expect(page.getByText('Rules are locked until this hand is finished.')).toBeVisible();
+
+	const token = await page.locator('input[name="__RequestVerificationToken"]').first().getAttribute('value');
+	const response = await page.request.post('/?handler=Configure', {
+		form: {
+			DeckCount: '1',
+			DealerHitsSoft17: 'true',
+			BlackjackPayout: '1.2',
+			MaximumSplitHands: '2',
+			AllowDoubleAfterSplit: 'false',
+			AllowSurrender: 'false',
+			__RequestVerificationToken: token
+		}
+	});
+	const responseBody = await response.text();
+	expect(responseBody).toContain('Finish the current hand before changing table rules.');
+	expect(responseBody).toContain('Rules are locked until this hand is finished.');
+});

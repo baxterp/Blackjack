@@ -1,0 +1,257 @@
+﻿@page
+@model IndexModel
+@{
+    ViewData["Title"] = "Blackjack Practice";
+}
+
+<div class="game-shell">
+    <section class="game-heading">
+        <div>
+            <p class="eyebrow">SINGLE-PLAYER PRACTICE</p>
+            <h1>Blackjack table</h1>
+            <p class="heading-copy">Play with fictional pounds. Learn the decisions, not the stakes.</p>
+        </div>
+        <form method="post" asp-page-handler="Reset">
+            <button type="submit" class="button button-secondary">New session</button>
+        </form>
+    </section>
+
+    <section class="status-grid" aria-label="Table information">
+        <div class="status-card">
+            <span class="status-label">Practice bankroll</span>
+            <strong>£@Model.Bankroll.ToString("0.00")</strong>
+        </div>
+        <div class="status-card">
+            <span class="status-label">Running count</span>
+            <strong>@Model.RunningCount</strong>
+            <span class="status-note">Hi-Lo · visible cards only</span>
+        </div>
+        <div class="status-card">
+            <span class="status-label">True count</span>
+            <strong>@Model.TrueCount.ToString("+0.0;-0.0;0.0")</strong>
+            <span class="status-note">About @Model.DecksRemaining decks left</span>
+        </div>
+        <div class="status-card">
+            <span class="status-label">Shoe remaining</span>
+            <strong>@Model.ShoeCardsRemaining</strong>
+            <span class="status-note">@Model.DeckCount-deck shoe</span>
+        </div>
+    </section>
+
+    @if (!string.IsNullOrWhiteSpace(Model.Message))
+    {
+        <div class="notice notice-error" role="alert">@Model.Message</div>
+    }
+
+    <section class="table-panel" aria-label="Blackjack table">
+        <div class="dealer-area">
+            <div class="hand-heading">
+                <div>
+                    <p class="eyebrow">DEALER</p>
+                    @if (Model.DealerTotal is not null)
+                    {
+                        <span class="hand-total">Total @Model.DealerTotal</span>
+                    }
+                    else if (Model.HasRound)
+                    {
+                        <span class="hand-total">Hole card hidden</span>
+                    }
+                    else
+                    {
+                        <span class="hand-total">Waiting for the deal</span>
+                    }
+                </div>
+            </div>
+            <div class="cards-row" aria-label="Dealer cards">
+                @foreach (var card in Model.DealerCards)
+                {
+                    <div class="playing-card @(card.IsRed ? "card-red" : "")">
+                        <span class="card-corner">@card.Rank<br />@card.Suit</span>
+                        <span class="card-center">@card.Suit</span>
+                    </div>
+                }
+                @if (Model.DealerHoleHidden)
+                {
+                    <div class="playing-card card-back" aria-label="Hidden dealer card"><span>♠</span></div>
+                }
+            </div>
+        </div>
+
+        <div class="table-divider"><span>BLACKJACK · @(Model.DealerHitsSoft17 ? "DEALER HITS" : "DEALER STANDS") ON SOFT 17</span></div>
+
+        <div class="player-area">
+            @if (Model.PlayerHands.Count == 0)
+            {
+                <div class="empty-hand">
+                    <p class="eyebrow">YOUR HAND</p>
+                    <p>Place a practice wager to deal the next round.</p>
+                </div>
+            }
+            else
+            {
+                @for (var index = 0; index < Model.PlayerHands.Count; index++)
+                {
+                    var hand = Model.PlayerHands[index];
+                    <div class="player-hand @(hand.IsActive ? "hand-active" : "")">
+                        <div class="hand-heading">
+                            <div>
+                                <p class="eyebrow">YOUR HAND @(Model.PlayerHands.Count > 1 ? $"{index + 1}" : "")</p>
+                                <span class="hand-total">Total @hand.Total · wager £@hand.Wager.ToString("0.00")</span>
+                            </div>
+                            @if (hand.IsBust)
+                            {
+                                <span class="hand-tag">Bust</span>
+                            }
+                            else if (hand.IsSurrendered)
+                            {
+                                <span class="hand-tag">Surrendered</span>
+                            }
+                            else if (hand.IsActive)
+                            {
+                                <span class="hand-tag">Your turn</span>
+                            }
+                        </div>
+                        <div class="cards-row">
+                            @foreach (var card in hand.Cards)
+                            {
+                                <div class="playing-card @(card.IsRed ? "card-red" : "")">
+                                    <span class="card-corner">@card.Rank<br />@card.Suit</span>
+                                    <span class="card-center">@card.Suit</span>
+                                </div>
+                            }
+                        </div>
+                    </div>
+                }
+            }
+        </div>
+    </section>
+
+    @if (!string.IsNullOrWhiteSpace(Model.ResultMessage))
+    {
+        <div class="notice notice-result" role="status">@Model.ResultMessage</div>
+    }
+
+    <div class="below-table-grid">
+        <section class="panel action-panel">
+            <div class="panel-heading">
+                <div>
+                    <p class="eyebrow">NEXT MOVE</p>
+                    <h2>Play the hand</h2>
+                </div>
+            </div>
+
+            @if (!Model.HasRound || Model.IsComplete)
+            {
+                <form method="post" asp-page-handler="Deal" class="deal-form">
+                    <label asp-for="Wager">Practice wager</label>
+                    <div class="wager-controls">
+                        <div class="currency-input">
+                            <span>£</span>
+                            <input asp-for="Wager" min="1" max="500" step="1" inputmode="decimal" />
+                        </div>
+                        <button type="submit" class="button button-primary">Deal cards</button>
+                    </div>
+                    <span asp-validation-for="Wager" class="validation-message"></span>
+                </form>
+            }
+            else
+            {
+                <div class="action-buttons">
+                    <form method="post" asp-page-handler="Action"><input type="hidden" name="action" value="Hit" /><button type="submit" class="button button-primary" disabled="@(!Model.CanHit)">Hit</button></form>
+                    <form method="post" asp-page-handler="Action"><input type="hidden" name="action" value="Stand" /><button type="submit" class="button button-secondary" disabled="@(!Model.CanStand)">Stand</button></form>
+                    <form method="post" asp-page-handler="Action"><input type="hidden" name="action" value="Double" /><button type="submit" class="button button-secondary" disabled="@(!Model.CanDouble)">Double</button></form>
+                    <form method="post" asp-page-handler="Action"><input type="hidden" name="action" value="Split" /><button type="submit" class="button button-secondary" disabled="@(!Model.CanSplit)">Split</button></form>
+                    <form method="post" asp-page-handler="Action"><input type="hidden" name="action" value="Surrender" /><button type="submit" class="button button-secondary" disabled="@(!Model.CanSurrender)">Surrender</button></form>
+                </div>
+                <p class="panel-note">Unavailable actions are disabled based on the hand and your practice bankroll.</p>
+            }
+        </section>
+
+        <section class="panel advice-panel">
+            <div class="panel-heading advice-heading">
+                <div>
+                    <p class="eyebrow">DECISION SUPPORT</p>
+                    <h2>Strategy assistant</h2>
+                </div>
+                <form method="post" asp-page-handler="ToggleAdvice">
+                    <input type="hidden" name="enabled" value="@(Model.AdviceEnabled ? "false" : "true")" />
+                    <button type="submit" class="text-button">@(Model.AdviceEnabled ? "Turn off" : "Turn on")</button>
+                </form>
+            </div>
+            @if (!Model.AdviceEnabled)
+            {
+                <p class="panel-note">Advice is off. Turn it on whenever you want a suggestion.</p>
+            }
+            else if (Model.BasicAdvice is not null)
+            {
+                <div class="recommendation-list">
+                    <div><span>Basic strategy</span><strong>@Model.BasicAdvice</strong></div>
+                    @if (Model.UsesCountDeviation)
+                    {
+                        <div class="count-recommendation"><span>Hi-Lo deviation</span><strong>@Model.CountAdvice</strong></div>
+                    }
+                </div>
+                <p class="panel-note">@Model.AdviceExplanation</p>
+            }
+            else
+            {
+                <p class="panel-note">Deal a hand to see a basic-strategy suggestion and eligible count deviations.</p>
+            }
+        </section>
+    </div>
+
+    <section class="panel rules-panel" aria-labelledby="rules-heading">
+        <div class="panel-heading">
+            <div>
+                <p class="eyebrow">TABLE SETUP</p>
+                <h2 id="rules-heading">Table rules</h2>
+            </div>
+        </div>
+        <p class="active-rules">@Model.ActiveRulesSummary</p>
+        @if (Model.CanConfigure)
+        {
+            <form method="post" asp-page-handler="Configure">
+                <div class="rules-grid">
+                    <div class="rule-field">
+                        <label asp-for="DeckCount">Number of decks</label>
+                        <select asp-for="DeckCount">
+                            @for (var decks = 1; decks <= 8; decks++)
+                            {
+                                <option value="@decks">@decks</option>
+                            }
+                        </select>
+                    </div>
+                    <div class="rule-field">
+                        <label asp-for="BlackjackPayout">Blackjack payout</label>
+                        <select asp-for="BlackjackPayout">
+                            <option value="1.5">3:2</option>
+                            <option value="1.2">6:5</option>
+                        </select>
+                    </div>
+                    <div class="rule-field">
+                        <label asp-for="MaximumSplitHands">Maximum split hands</label>
+                        <select asp-for="MaximumSplitHands">
+                            @for (var hands = 2; hands <= 4; hands++)
+                            {
+                                <option value="@hands">@hands</option>
+                            }
+                        </select>
+                    </div>
+                    <label class="rule-toggle"><input asp-for="DealerHitsSoft17" /> Dealer hits soft 17</label>
+                    <label class="rule-toggle"><input asp-for="AllowDoubleAfterSplit" /> Allow double after split</label>
+                    <label class="rule-toggle"><input asp-for="AllowSurrender" /> Allow surrender</label>
+                </div>
+                <div class="rules-actions">
+                    <button type="submit" class="button button-primary">Apply rules</button>
+                    <span class="panel-note">Applying rules starts a fresh shoe and resets the count; your practice bankroll is unchanged.</span>
+                </div>
+            </form>
+        }
+        else
+        {
+            <p class="panel-note">Rules are locked until this hand is finished.</p>
+        }
+    </section>
+
+    <p class="responsible-use">Practice simulator only. Bets are fictional; no real money is accepted. Strategy and count estimates are educational guidance, not a guarantee of winning or profit.</p>
+</div>
