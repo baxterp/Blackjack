@@ -108,6 +108,12 @@ public sealed class Hand
     public bool CanSplit => Cards.Count == 2 && Cards[0].Value == Cards[1].Value;
 }
 
+public sealed class ComputerPlayer
+{
+    public string Name { get; set; } = string.Empty;
+    public List<Hand> Hands { get; set; } = [];
+}
+
 public sealed class BlackjackRules
 {
     public int DeckCount { get; set; } = 6;
@@ -170,6 +176,7 @@ public sealed class BlackjackRound
     public BlackjackRules Rules { get; set; } = new();
     public Shoe Shoe { get; set; } = new();
     public List<Hand> PlayerHands { get; set; } = [];
+    public List<ComputerPlayer> ComputerPlayers { get; set; } = [];
     public List<Card> DealerCards { get; set; } = [];
     public decimal StartingBankroll { get; set; }
     public decimal StartingWager { get; set; }
@@ -178,10 +185,15 @@ public sealed class BlackjackRound
     public int ActiveHandIndex { get; set; }
     public bool IsComplete { get; set; }
     public bool DealerRevealed { get; set; }
+    public bool AutomatedPlayActive { get; set; }
+    public int AutomatedPlayerIndex { get; set; }
+    public int AutomatedHandIndex { get; set; }
+    public bool DealerTurnStarted { get; set; }
     public string? ResultMessage { get; set; }
 
     [JsonIgnore]
     public Hand? ActiveHand => !IsComplete && ActiveHandIndex < PlayerHands.Count
+        && !PlayerHands[ActiveHandIndex].IsFinished
         ? PlayerHands[ActiveHandIndex]
         : null;
 

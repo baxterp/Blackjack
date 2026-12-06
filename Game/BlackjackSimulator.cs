@@ -7,10 +7,34 @@ public sealed class BlackjackTableState
     public decimal Bankroll { get; set; } = 500m;
     public BlackjackRound? Round { get; set; }
     public List<int> CountedCardIndices { get; set; } = [];
+    public int NextComputerNameIndex { get; set; }
 }
 
-public sealed class BlackjackSimulator(ICardRandomSource randomSource)
+public sealed class BlackjackSimulator
 {
+    private static readonly string[] PlayerNames = ["Avery", "Blake", "Casey", "Drew", "Ellis", "Finley", "Harper", "Jordan", "Kai", "Logan", "Morgan", "Parker", "Quinn", "Riley", "Rowan", "Sage", "Taylor", "Val"];
+    private readonly ICardRandomSource randomSource;
+    private readonly StrategyAdvisor advisor;
+
+    private List<ComputerPlayer> CreateComputerPlayers(BlackjackTableState table, decimal wager)
+    {
+        var players = new List<ComputerPlayer>(2);
+        for (var index = 0; index < 2; index++)
+        {
+            var name = PlayerNames[(table.NextComputerNameIndex + index) % PlayerNames.Length];
+            players.Add(new ComputerPlayer { Name = name, Hands = [new Hand { Wager = wager }] });
+        }
+
+        table.NextComputerNameIndex = (table.NextComputerNameIndex + 2) % PlayerNames.Length;
+        return players;
+    }
+
+    public BlackjackSimulator(ICardRandomSource randomSource)
+    {
+        this.randomSource = randomSource;
+        advisor = new StrategyAdvisor();
+    }
+
     public BlackjackTableState CreateTable(BlackjackRules? rules = null)
     {
         var selectedRules = rules ?? new BlackjackRules();
@@ -21,7 +45,7 @@ public sealed class BlackjackSimulator(ICardRandomSource randomSource)
         };
     }
 
-    public void StartRound(BlackjackTableState table, decimal wager)
+    public void StartRound(BlackjackTableState table, decimal wager, decimal trueCount = 0m)
     {
         if (table.Round is { IsComplete: false })
         {
@@ -39,6 +63,11 @@ public sealed class BlackjackSimulator(ICardRandomSource randomSource)
             table.CountedCardIndices.Clear();
         }
 
+        if (table.Round?.IsComplete == true && table.CountedCardIndices.Count == 0)
+        {
+            table.Shoe = Shoe.Create(table.Rules.DeckCount, randomSource);
+        }
+
         var startingBankroll = table.Bankroll;
         table.Bankroll -= wager;
         var round = new BlackjackRound
@@ -46,22 +75,127 @@ public sealed class BlackjackSimulator(ICardRandomSource randomSource)
             Rules = table.Rules,
             StartingBankroll = startingBankroll,
             StartingWager = wager,
-            PlayerHands = [new Hand { Wager = wager }]
+            PlayerHands = [new Hand { Wager = wager }],
+            ComputerPlayers = CreateComputerPlayers(table, wager)
         };
-        round.PlayerHands[0].Cards.Add(table.Shoe.Draw());
-        round.DealerCards.Add(table.Shoe.Draw());
-        round.PlayerHands[0].Cards.Add(table.Shoe.Draw());
-        round.DealerCards.Add(table.Shoe.Draw());
+        for (var cardIndex = 0; cardIndex < 2; cardIndex++)
+        {
+            round.PlayerHands[0].Cards.Add(table.Shoe.Draw());
+            round.DealerCards.Add(table.Shoe.Draw());
+        }
+        foreach (var computer in round.ComputerPlayers)
+        {
+            computer.Hands[0].Cards.Add(table.Shoe.Draw());
+            computer.Hands[0].Cards.Add(table.Shoe.Draw());
+        }
         table.Round = round;
+
+        foreach (var computer in round.ComputerPlayers)
+        {
+            computer.Hands[0].IsFinished = computer.Hands[0].IsBlackjack;
+        }
 
         if (round.PlayerHands[0].IsBlackjack || IsDealerBlackjack(round))
         {
-            round.DealerRevealed = true;
-            CompleteRound(table);
+            if (IsDealerBlackjack(round))
+            {
+                round.DealerRevealed = true;
+                CompleteRound(table);
+            }
+            else
+            {
+                round.PlayerHands[0].IsFinished = true;
+                round.AutomatedPlayActive = true;
+            }
         }
     }
 
-    public void Act(BlackjackTableState table, PlayerAction action)
+    public string? AdvanceAutomatedPlay(BlackjackTableState table, decimal trueCount)
+    {
+        var round = table.Round ?? throw new InvalidOperationException("Start a round first.");
+        if (round.IsComplete || !round.AutomatedPlayActive)
+        {
+            return null;
+        }
+
+        while (round.AutomatedPlayerIndex < round.ComputerPlayers.Count)
+        {
+            var computer = round.ComputerPlayers[round.AutomatedPlayerIndex];
+            while (round.AutomatedHandIndex < computer.Hands.Count)
+            {
+                var hand = computer.Hands[round.AutomatedHandIndex];
+                if (hand.IsFinished || hand.IsBlackjack)
+                {
+                    round.AutomatedHandIndex++;
+                    continue;
+                }
+
+                var recommended = advisor.Advise(hand, round.DealerCards[0], trueCount, round.Rules).RecommendedAction;
+                var action = IsComputerActionAllowed(round, computer, hand, recommended) ? recommended : PlayerAction.Hit;
+                switch (action)
+                {
+                    case PlayerAction.Stand:
+                        hand.IsFinished = true;
+                        round.AutomatedHandIndex++;
+                        break;
+                    case PlayerAction.Double:
+                        hand.Wager *= 2;
+                        hand.IsDoubled = true;
+                        hand.Cards.Add(table.Shoe.Draw());
+                        hand.IsFinished = true;
+                        round.AutomatedHandIndex++;
+                        break;
+                    case PlayerAction.Split:
+                        SplitComputerHand(table, computer, round.AutomatedHandIndex, hand);
+                        if (hand.IsFinished)
+                        {
+                            round.AutomatedHandIndex++;
+                        }
+                        break;
+                    case PlayerAction.Surrender:
+                        hand.IsSurrendered = true;
+                        hand.IsFinished = true;
+                        round.AutomatedHandIndex++;
+                        break;
+                    default:
+                        hand.Cards.Add(table.Shoe.Draw());
+                        if (hand.IsBust)
+                        {
+                            hand.IsFinished = true;
+                            round.AutomatedHandIndex++;
+                        }
+                        break;
+                }
+
+                return $"{computer.Name} {StrategyAdvisor.Label(action).ToLowerInvariant()}";
+            }
+
+            round.AutomatedPlayerIndex++;
+            round.AutomatedHandIndex = 0;
+        }
+
+        round.DealerRevealed = true;
+        round.DealerTurnStarted = true;
+        var dealerHasBlackjack = IsDealerBlackjack(round);
+        var hasLiveHand = round.PlayerHands.Concat(round.ComputerPlayers.SelectMany(player => player.Hands))
+            .Any(hand => !hand.IsBust && !hand.IsSurrendered);
+        if (!dealerHasBlackjack && hasLiveHand &&
+            (round.DealerValue < 17 || (round.DealerValue == 17 && round.Rules.DealerHitsSoft17 && IsSoft(round.DealerCards))))
+        {
+            round.DealerCards.Add(table.Shoe.Draw());
+            if (round.DealerValue >= 17 && !(round.DealerValue == 17 && round.Rules.DealerHitsSoft17 && IsSoft(round.DealerCards)))
+            {
+                CompleteRound(table);
+            }
+
+            return "Dealer draws";
+        }
+
+        CompleteRound(table);
+        return "Dealer stands";
+    }
+
+    public void Act(BlackjackTableState table, PlayerAction action, decimal trueCount = 0m)
     {
         var round = table.Round ?? throw new InvalidOperationException("Start a round first.");
         var hand = round.ActiveHand ?? throw new InvalidOperationException("There is no active hand.");
@@ -77,12 +211,12 @@ public sealed class BlackjackSimulator(ICardRandomSource randomSource)
                 if (hand.IsBust)
                 {
                     hand.IsFinished = true;
-                    AdvanceOrComplete(table);
+                    AdvanceOrComplete(table, trueCount);
                 }
                 break;
             case PlayerAction.Stand:
                 hand.IsFinished = true;
-                AdvanceOrComplete(table);
+                AdvanceOrComplete(table, trueCount);
                 break;
             case PlayerAction.Double:
                 table.Bankroll -= hand.Wager;
@@ -90,16 +224,16 @@ public sealed class BlackjackSimulator(ICardRandomSource randomSource)
                 hand.IsDoubled = true;
                 hand.Cards.Add(table.Shoe.Draw());
                 hand.IsFinished = true;
-                AdvanceOrComplete(table);
+                AdvanceOrComplete(table, trueCount);
                 break;
             case PlayerAction.Split:
-                SplitHand(table, round, hand);
+                SplitHand(table, round, hand, trueCount);
                 break;
             case PlayerAction.Surrender:
                 hand.IsSurrendered = true;
                 hand.IsFinished = true;
                 table.Bankroll += hand.Wager / 2;
-                AdvanceOrComplete(table);
+                AdvanceOrComplete(table, trueCount);
                 break;
         }
     }
@@ -180,7 +314,7 @@ public sealed class BlackjackSimulator(ICardRandomSource randomSource)
         table.Round = null;
     }
 
-    private static void SplitHand(BlackjackTableState table, BlackjackRound round, Hand hand)
+    private void SplitHand(BlackjackTableState table, BlackjackRound round, Hand hand, decimal trueCount)
     {
         table.Bankroll -= hand.Wager;
         var secondCard = hand.Cards[1];
@@ -200,11 +334,11 @@ public sealed class BlackjackSimulator(ICardRandomSource randomSource)
         {
             hand.IsFinished = true;
             newHand.IsFinished = true;
-            AdvanceOrComplete(table);
+            AdvanceOrComplete(table, trueCount);
         }
     }
 
-    private static void AdvanceOrComplete(BlackjackTableState table)
+    private void AdvanceOrComplete(BlackjackTableState table, decimal trueCount)
     {
         var round = table.Round!;
         while (round.ActiveHandIndex < round.PlayerHands.Count && round.PlayerHands[round.ActiveHandIndex].IsFinished)
@@ -214,24 +348,21 @@ public sealed class BlackjackSimulator(ICardRandomSource randomSource)
 
         if (round.ActiveHandIndex >= round.PlayerHands.Count)
         {
-            CompleteRound(table);
+            if (IsDealerBlackjack(round))
+            {
+                CompleteRound(table);
+            }
+            else
+            {
+                round.AutomatedPlayActive = true;
+            }
         }
     }
 
-    private static void CompleteRound(BlackjackTableState table)
+    private void CompleteRound(BlackjackTableState table)
     {
         var round = table.Round!;
         var dealerHasBlackjack = IsDealerBlackjack(round);
-        var hasLiveHand = round.PlayerHands.Any(hand => !hand.IsBust && !hand.IsSurrendered);
-
-        if (!dealerHasBlackjack && hasLiveHand)
-        {
-            while (round.DealerValue < 17 || (round.DealerValue == 17 && round.Rules.DealerHitsSoft17 && IsSoft(round.DealerCards)))
-            {
-                round.DealerCards.Add(table.Shoe.Draw());
-            }
-        }
-
         round.DealerRevealed = true;
         foreach (var hand in round.PlayerHands)
         {
@@ -269,7 +400,39 @@ public sealed class BlackjackSimulator(ICardRandomSource randomSource)
             _ => RoundOutcome.Push
         };
         round.IsComplete = true;
+        round.AutomatedPlayActive = false;
         round.ResultMessage = BuildResult(round, dealerHasBlackjack);
+    }
+
+    private static bool IsComputerActionAllowed(BlackjackRound round, ComputerPlayer computer, Hand hand, PlayerAction action) => action switch
+    {
+        PlayerAction.Hit or PlayerAction.Stand => true,
+        PlayerAction.Double => hand.Cards.Count == 2 && (!hand.IsSplitHand || round.Rules.AllowDoubleAfterSplit),
+        PlayerAction.Split => hand.CanSplit && computer.Hands.Count < round.Rules.MaximumSplitHands,
+        PlayerAction.Surrender => round.Rules.AllowSurrender && computer.Hands.Count == 1 && hand.Cards.Count == 2,
+        _ => false
+    };
+
+    private static void SplitComputerHand(BlackjackTableState table, ComputerPlayer computer, int handIndex, Hand hand)
+    {
+        var secondCard = hand.Cards[1];
+        hand.Cards.RemoveAt(1);
+        hand.IsSplitHand = true;
+        var splitHand = new Hand
+        {
+            Cards = [secondCard],
+            Wager = hand.Wager,
+            IsSplitHand = true
+        };
+        computer.Hands.Insert(handIndex + 1, splitHand);
+        hand.Cards.Add(table.Shoe.Draw());
+        splitHand.Cards.Add(table.Shoe.Draw());
+
+        if (hand.Cards[0].Rank == 1)
+        {
+            hand.IsFinished = true;
+            splitHand.IsFinished = true;
+        }
     }
 
     private static string BuildResult(BlackjackRound round, bool dealerHasBlackjack)

@@ -57,6 +57,22 @@ button, input, select { font: inherit; }
 .table-divider::before, .table-divider::after { height: 1px; flex: 1; background: linear-gradient(90deg, transparent, rgb(238 215 164 / 42%)); content: ""; }
 .table-divider::after { transform: rotate(180deg); }
 .player-area { min-height: 205px; }
+.player-seats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .75rem; align-items: start; }
+.player-seat { min-width: 0; padding: .6rem; border: 1px solid rgb(232 206 151 / 15%); border-radius: 14px; background: rgb(2 26 18 / 15%); }
+.human-seat { border-color: rgb(235 207 143 / 32%); background: linear-gradient(145deg, rgb(230 204 148 / 7%), rgb(0 0 0 / 8%)); }
+.seat-heading { display: flex; min-height: 30px; align-items: center; justify-content: space-between; gap: .35rem; padding: 0 .25rem; }
+.seat-heading .eyebrow { margin: 0; }
+.player-seat .player-hand { padding: .45rem .3rem; }
+.player-seat .hand-heading { align-items: flex-start; gap: .3rem; }
+.player-seat .hand-total { font-size: .72rem; }
+.player-seat .hand-tag { padding: .24rem .46rem; font-size: .58rem; }
+.player-seat .cards-row { gap: .4rem; }
+.player-seat .playing-card { width: 56px; height: 80px; }
+.player-seat .card-rank { font-size: .98rem; }
+.player-seat .card-suit { font-size: .75rem; }
+.player-seat .card-center { font-size: 1.8rem; }
+.player-seat.is-taking-turn, .dealer-area.is-taking-turn { border-color: rgb(240 217 157 / 78%); box-shadow: 0 0 22px rgb(240 217 157 / 24%), inset 0 0 0 1px rgb(240 217 157 / 20%); }
+.automated-play-status { margin: .8rem 0 0; color: var(--gold-light); font-size: .82rem; font-weight: 700; text-align: center; }
 .player-hand { margin-bottom: .85rem; padding: .55rem .75rem; border: 1px solid transparent; border-radius: 14px; transition: background .2s ease, border-color .2s ease; }
 .player-hand:last-child { margin-bottom: 0; }
 .hand-active { border-color: rgb(235 207 143 / 48%); background: linear-gradient(100deg, rgb(230 204 148 / 10%), transparent); box-shadow: inset 3px 0 var(--gold); }
@@ -138,6 +154,11 @@ button, input, select { font: inherit; }
   .status-card { min-height: 100px; padding: .9rem; }
   .status-card strong { font-size: 1.55rem; }
   .dealer-area, .player-area { padding: 1.25rem 1rem; }
+  .player-seats { grid-template-columns: 1fr; }
+  .player-seat { display: grid; grid-template-columns: minmax(96px, .35fr) minmax(0, 1fr); align-items: start; gap: .35rem; }
+  .seat-heading { grid-row: 1; align-items: flex-start; flex-direction: column; }
+  .player-seat .player-hand { grid-column: 2; grid-row: 1; }
+  .player-seat .player-hand + .player-hand { grid-row: auto; }
   .table-panel::before { inset: 8px; }
   .playing-card { width: 58px; height: 82px; }
   .cards-row { gap: .45rem; }
@@ -202,6 +223,8 @@ body[aria-busy="true"] { overflow: hidden; }
 .result-hand { padding: .65rem .75rem; border: 1px solid rgb(218 191 136 / 16%); border-radius: 12px; background: rgb(0 0 0 / 12%); }
 .result-hand-heading { display: flex; justify-content: space-between; gap: .5rem; color: #e7e1d3; font-size: .76rem; }
 .result-hand-heading strong { color: var(--gold-light); font-variant-numeric: tabular-nums; }
+.result-winner { margin-left: .35rem; padding: .16rem .4rem; border: 1px solid rgb(215 237 159 / 34%); border-radius: 999px; color: #d7ed9f; font-size: .59rem; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; }
+.result-hand-push .result-winner { border-color: rgb(240 217 157 / 32%); color: var(--gold-light); }
 .result-cards { display: flex; flex-wrap: wrap; gap: .4rem; margin-top: .55rem; }
 .result-playing-card { width: 48px; height: 68px; border-radius: 7px; }
 .result-playing-card .card-corner { top: 4px; left: 5px; }

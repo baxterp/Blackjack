@@ -43,7 +43,7 @@
         <div class="notice notice-error" role="alert">@Model.Message</div>
     }
 
-    <section class="table-panel" aria-label="Blackjack table">
+    <section class="table-panel" aria-label="Blackjack table" data-automated-play="@Model.AutomatedPlayActive.ToString().ToLowerInvariant()">
         <div class="dealer-area">
             <div class="hand-heading">
                 <div>
@@ -80,51 +80,103 @@
         <div class="table-divider"><span>BLACKJACK · @(Model.DealerHitsSoft17 ? "DEALER HITS" : "DEALER STANDS") ON SOFT 17</span></div>
 
         <div class="player-area">
-            @if (Model.PlayerHands.Count == 0)
+            @if (Model.PlayerHands.Count == 0 && Model.ComputerPlayers.Count == 0)
             {
                 <div class="empty-hand">
-                    <p class="eyebrow">YOUR HAND</p>
+                    <p class="eyebrow">PLAYERS</p>
                     <p>Place a practice wager to deal the next round.</p>
                 </div>
             }
             else
             {
-                @for (var index = 0; index < Model.PlayerHands.Count; index++)
-                {
-                    var hand = Model.PlayerHands[index];
-                    <div class="player-hand @(hand.IsActive ? "hand-active" : "")">
-                        <div class="hand-heading">
-                            <div>
-                                <p class="eyebrow">YOUR HAND @(Model.PlayerHands.Count > 1 ? $"{index + 1}" : "")</p>
-                                <span class="hand-total">Total @hand.Total · wager £@hand.Wager.ToString("0.00")</span>
-                            </div>
-                            @if (hand.IsBust)
-                            {
-                                <span class="hand-tag">Bust</span>
-                            }
-                            else if (hand.IsSurrendered)
-                            {
-                                <span class="hand-tag">Surrendered</span>
-                            }
-                            else if (hand.IsActive)
+                <div class="player-seats">
+                    <section class="player-seat human-seat" aria-label="Your seat">
+                        <div class="seat-heading">
+                            <p class="eyebrow">YOU</p>
+                            @if (!Model.IsComplete && Model.HasRound)
                             {
                                 <span class="hand-tag">Your turn</span>
                             }
                         </div>
-                        <div class="cards-row">
-                            @foreach (var card in hand.Cards)
+                        @for (var index = 0; index < Model.PlayerHands.Count; index++)
+                        {
+                            var hand = Model.PlayerHands[index];
+                            <div class="player-hand @(hand.IsActive ? "hand-active" : "")">
+                                <div class="hand-heading">
+                                    <div>
+                                        <p class="eyebrow">YOUR HAND @(Model.PlayerHands.Count > 1 ? $"{index + 1}" : "")</p>
+                                        <span class="hand-total">Total @hand.Total · wager £@hand.Wager.ToString("0.00")</span>
+                                    </div>
+                                    @if (hand.IsBust)
+                                    {
+                                        <span class="hand-tag">Bust</span>
+                                    }
+                                    else if (hand.IsSurrendered)
+                                    {
+                                        <span class="hand-tag">Surrendered</span>
+                                    }
+                                    else if (hand.IsActive)
+                                    {
+                                        <span class="hand-tag">Your turn</span>
+                                    }
+                                </div>
+                                <div class="cards-row">
+                                    @foreach (var card in hand.Cards)
+                                    {
+                                        <div class="playing-card @(card.IsRed ? "card-red" : "")">
+                                            <span class="card-corner"><span class="card-rank">@card.Rank</span><span class="card-suit">@card.Suit</span></span>
+                                            <span class="card-center">@card.Suit</span>
+                                        </div>
+                                    }
+                                </div>
+                            </div>
+                        }
+                    </section>
+                    @foreach (var computer in Model.ComputerPlayers)
+                    {
+                        <section class="player-seat computer-seat" aria-label="@computer.Name" data-player-name="@computer.Name">
+                            <div class="seat-heading"><p class="eyebrow">@computer.Name</p><span class="hand-tag">Strategy player</span></div>
+                            @foreach (var hand in computer.Hands)
                             {
-                                <div class="playing-card @(card.IsRed ? "card-red" : "")">
-                                        <span class="card-corner"><span class="card-rank">@card.Rank</span><span class="card-suit">@card.Suit</span></span>
-                                    <span class="card-center">@card.Suit</span>
+                                <div class="player-hand">
+                                    <div class="hand-heading">
+                                        <div><p class="eyebrow">HAND</p><span class="hand-total">Total @hand.Total · practice wager £@hand.Wager.ToString("0.00")</span></div>
+                                        @if (hand.IsBust)
+                                        {
+                                            <span class="hand-tag">Bust</span>
+                                        }
+                                        else if (hand.IsSurrendered)
+                                        {
+                                            <span class="hand-tag">Surrendered</span>
+                                        }
+                                    </div>
+                                    <div class="cards-row">
+                                        @foreach (var card in hand.Cards)
+                                        {
+                                            <div class="playing-card @(card.IsRed ? "card-red" : "")">
+                                                <span class="card-corner"><span class="card-rank">@card.Rank</span><span class="card-suit">@card.Suit</span></span>
+                                                <span class="card-center">@card.Suit</span>
+                                            </div>
+                                        }
+                                    </div>
                                 </div>
                             }
-                        </div>
-                    </div>
-                }
+                        </section>
+
+                    }
+                </div>
             }
         </div>
     </section>
+
+    <form method="post" asp-page-handler="AdvanceAutomatedPlay" id="automated-play-form" hidden>
+        @Html.AntiForgeryToken()
+    </form>
+
+    @if (Model.AutomatedPlayActive)
+    {
+        <p id="automated-play-status" class="automated-play-status" role="status" aria-live="polite">The other players are making their decisions…</p>
+    }
 
     @if (!string.IsNullOrWhiteSpace(Model.ResultMessage))
     {
@@ -150,8 +202,8 @@
                         <span class="result-section-label">@Model.ResultHandsTitle</span>
                         @foreach (var hand in Model.ResultHands)
                         {
-                            <div class="result-hand">
-                                <div class="result-hand-heading"><span>@hand.Label</span><strong>Total @hand.Total</strong></div>
+                            <div class="result-hand result-hand-@hand.Outcome.ToLowerInvariant()">
+                                <div class="result-hand-heading"><span>@hand.Label <b class="result-winner">@hand.Outcome</b></span><strong>Total @hand.Total</strong></div>
                                 <div class="result-cards" aria-label="@hand.Label cards">
                                     @foreach (var card in hand.Cards)
                                     {
@@ -195,6 +247,10 @@
                     </div>
                     <span asp-validation-for="Wager" class="validation-message"></span>
                 </form>
+            }
+            else if (Model.AutomatedPlayActive)
+            {
+                <p class="panel-note">The other players and dealer are taking their turns.</p>
             }
             else
             {

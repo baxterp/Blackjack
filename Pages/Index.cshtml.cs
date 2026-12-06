@@ -44,6 +44,7 @@ public sealed class IndexModel(
     public int ShoeCardsRemaining { get; private set; }
     public bool HasRound { get; private set; }
     public bool IsComplete { get; private set; }
+    public bool AutomatedPlayActive { get; private set; }
     public bool DealerHoleHidden { get; private set; }
     public int? DealerTotal { get; private set; }
     public string? ResultMessage { get; private set; }
@@ -68,6 +69,7 @@ public sealed class IndexModel(
     public string DealerSoft17Label { get; private set; } = string.Empty;
     public IReadOnlyList<CardViewModel> DealerCards { get; private set; } = [];
     public IReadOnlyList<HandViewModel> PlayerHands { get; private set; } = [];
+    public IReadOnlyList<ComputerPlayerViewModel> ComputerPlayers { get; private set; } = [];
 
     public void OnGet() => LoadPage();
 
@@ -88,7 +90,7 @@ public sealed class IndexModel(
                 count.Reset(table.Rules.DeckCount);
             }
 
-            simulator.StartRound(table, Wager);
+            simulator.StartRound(table, Wager, count.TrueCount);
             RecordRevealedCards(table, count);
             SaveState(table, count);
         }
@@ -103,6 +105,45 @@ public sealed class IndexModel(
 
         Populate(table, count);
         return Page();
+    }
+
+    public IActionResult OnPostAdvanceAutomatedPlay()
+    {
+        var (table, count) = LoadState();
+        var round = table.Round;
+        if (round is null || round.IsComplete || !round.AutomatedPlayActive)
+        {
+            return BadRequest();
+        }
+
+        var action = simulator.AdvanceAutomatedPlay(table, count.TrueCount);
+        RecordRevealedCards(table, count);
+        SaveState(table, count);
+        round = table.Round!;
+
+        return new JsonResult(new
+        {
+            action,
+            isComplete = round.IsComplete,
+            dealerTotal = round.DealerRevealed ? round.DealerValue : (int?)null,
+            dealerRevealed = round.DealerRevealed,
+            dealerCards = round.DealerCards.Take(round.DealerRevealed ? round.DealerCards.Count : 1).Select(ToViewModel),
+            players = round.ComputerPlayers.Select(player => new
+            {
+                player.Name,
+                hands = player.Hands.Select(hand => new
+                {
+                    total = hand.Value,
+                    isBust = hand.IsBust,
+                    isSurrendered = hand.IsSurrendered,
+                    wager = hand.Wager,
+                    cards = hand.Cards.Select(ToViewModel)
+                })
+            }),
+            runningCount = count.RunningCount,
+            trueCount = count.TrueCount,
+            shoeCardsRemaining = table.Shoe.Remaining
+        });
     }
 
     public IActionResult OnPostConfigure()
@@ -150,7 +191,7 @@ public sealed class IndexModel(
 
         try
         {
-            simulator.Act(table, selectedAction);
+            simulator.Act(table, selectedAction, count.TrueCount);
             RecordRevealedCards(table, count);
             SaveState(table, count);
         }
@@ -217,6 +258,7 @@ public sealed class IndexModel(
         }
 
         var visibleCards = round.PlayerHands.SelectMany(hand => hand.Cards)
+            .Concat(round.ComputerPlayers.SelectMany(player => player.Hands).SelectMany(hand => hand.Cards))
             .Concat(round.DealerRevealed ? round.DealerCards : round.DealerCards.Take(1));
         foreach (var card in visibleCards)
         {
@@ -257,6 +299,7 @@ public sealed class IndexModel(
         }
 
         IsComplete = round.IsComplete;
+        AutomatedPlayActive = round.AutomatedPlayActive;
         Wager = round.StartingWager;
         DealerHoleHidden = !round.DealerRevealed;
         DealerTotal = round.DealerRevealed ? round.DealerValue : null;
@@ -281,7 +324,8 @@ public sealed class IndexModel(
                 ResultHands = bustHands.Select(item => new ResultHandViewModel(
                     round.PlayerHands.Count > 1 ? $"Your hand {item.Index + 1}" : "Your hand",
                     item.Hand.Value,
-                    item.Hand.Cards.Select(ToViewModel).ToList())).ToList();
+                    item.Hand.Cards.Select(ToViewModel).ToList(),
+                    "Bust")).ToList();
             }
             else
             {
@@ -289,33 +333,52 @@ public sealed class IndexModel(
                     .Select((hand, index) => (Hand: hand, Index: index))
                     .Where(item => !IsDealerBlackjack(round) && !item.Hand.IsSurrendered && (round.DealerValue > 21 || item.Hand.Value > round.DealerValue || item.Hand.IsBlackjack))
                     .ToList();
+                var computerWins = round.ComputerPlayers
+                    .SelectMany(player => player.Hands.Select((hand, index) => (Player: player, Hand: hand, Index: index)))
+                    .Where(item => !IsDealerBlackjack(round) && !item.Hand.IsSurrendered && !item.Hand.IsBust && (round.DealerValue > 21 || item.Hand.Value > round.DealerValue || item.Hand.IsBlackjack))
+                    .ToList();
 
-                if (playerWins.Count > 0)
+                if (playerWins.Count + computerWins.Count > 0)
                 {
-                    ResultHandsTitle = playerWins.Count == 1 ? "Winning hand" : "Winning hands";
+                    ResultHandsTitle = playerWins.Count + computerWins.Count == 1 ? "Winning hand" : "Winning hands";
                     ResultHands = playerWins.Select(item => new ResultHandViewModel(
                         round.PlayerHands.Count > 1 ? $"Your hand {item.Index + 1}" : "Your hand",
                         item.Hand.Value,
-                        item.Hand.Cards.Select(ToViewModel).ToList())).ToList();
+                        item.Hand.Cards.Select(ToViewModel).ToList(),
+                        "Win"))
+                        .Concat(computerWins.Select(item => new ResultHandViewModel(
+                            $"{item.Player.Name}{(item.Player.Hands.Count > 1 ? $" · hand {item.Index + 1}" : "")}",
+                            item.Hand.Value,
+                            item.Hand.Cards.Select(ToViewModel).ToList(),
+                            "Win")))
+                        .ToList();
                 }
-                else if (round.PlayerHands.Any(hand => !hand.IsSurrendered && (IsDealerBlackjack(round) ? hand.IsBlackjack : hand.Value == round.DealerValue)) && (round.DealerValue <= 21 || IsDealerBlackjack(round)))
+                else if (IsDealerBlackjack(round) && round.PlayerHands.Any(hand => hand.IsBlackjack))
                 {
                     ResultHandsTitle = "Hands at a push";
-                    var pushedHands = round.PlayerHands
-                        .Select((hand, index) => (Hand: hand, Index: index))
-                        .Where(item => !item.Hand.IsSurrendered && (IsDealerBlackjack(round) ? item.Hand.IsBlackjack : item.Hand.Value == round.DealerValue));
                     ResultHands = [
-                        new ResultHandViewModel("Dealer", round.DealerValue, round.DealerCards.Select(ToViewModel).ToList()),
-                        ..pushedHands.Select(item => new ResultHandViewModel(
-                            round.PlayerHands.Count > 1 ? $"Your hand {item.Index + 1}" : "Your hand",
-                            item.Hand.Value,
-                            item.Hand.Cards.Select(ToViewModel).ToList()))
+                        new ResultHandViewModel("Dealer", round.DealerValue, round.DealerCards.Select(ToViewModel).ToList(), "Push"),
+                        new ResultHandViewModel("Your hand", round.PlayerHands[0].Value, round.PlayerHands[0].Cards.Select(ToViewModel).ToList(), "Push")
                     ];
+                }
+                else if (round.PlayerHands.Concat(round.ComputerPlayers.SelectMany(player => player.Hands))
+                    .Any(hand => !hand.IsSurrendered && (IsDealerBlackjack(round) ? hand.IsBlackjack : hand.Value == round.DealerValue)) && (round.DealerValue <= 21 || IsDealerBlackjack(round)))
+                {
+                    ResultHandsTitle = "Hands at a push";
+                    var playerPushes = round.PlayerHands
+                        .Select((hand, index) => (Hand: hand, Index: index))
+                        .Where(item => !item.Hand.IsSurrendered && (IsDealerBlackjack(round) ? item.Hand.IsBlackjack : item.Hand.Value == round.DealerValue))
+                        .Select(item => new ResultHandViewModel(round.PlayerHands.Count > 1 ? $"Your hand {item.Index + 1}" : "Your hand", item.Hand.Value, item.Hand.Cards.Select(ToViewModel).ToList(), "Push"));
+                    var computerPushes = round.ComputerPlayers
+                        .SelectMany(player => player.Hands.Select((hand, index) => (Player: player, Hand: hand, Index: index)))
+                        .Where(item => !item.Hand.IsSurrendered && (IsDealerBlackjack(round) ? item.Hand.IsBlackjack : item.Hand.Value == round.DealerValue))
+                        .Select(item => new ResultHandViewModel($"{item.Player.Name}{(item.Player.Hands.Count > 1 ? $" · hand {item.Index + 1}" : "")}", item.Hand.Value, item.Hand.Cards.Select(ToViewModel).ToList(), "Push"));
+                    ResultHands = [new ResultHandViewModel("Dealer", round.DealerValue, round.DealerCards.Select(ToViewModel).ToList(), "Push"), ..playerPushes, ..computerPushes];
                 }
                 else
                 {
-                    ResultHandsTitle = round.PlayerHands.All(hand => hand.IsSurrendered) ? "Dealer's hand" : "Dealer's winning hand";
-                    ResultHands = [new ResultHandViewModel("Dealer", round.DealerValue, round.DealerCards.Select(ToViewModel).ToList())];
+                    ResultHandsTitle = "Dealer's winning hand";
+                    ResultHands = [new ResultHandViewModel("Dealer", round.DealerValue, round.DealerCards.Select(ToViewModel).ToList(), "Win")];
                 }
             }
         }
@@ -330,6 +393,15 @@ public sealed class IndexModel(
             index == round.ActiveHandIndex && !round.IsComplete,
             hand.IsBust,
             hand.IsSurrendered)).ToList();
+        ComputerPlayers = round.ComputerPlayers.Select(player => new ComputerPlayerViewModel(
+            player.Name,
+            player.Hands.Select(hand => new HandViewModel(
+                hand.Cards.Select(ToViewModel).ToList(),
+                hand.Value,
+                hand.Wager,
+                false,
+                hand.IsBust,
+                hand.IsSurrendered)).ToList())).ToList();
 
         var activeHand = round.ActiveHand;
         if (activeHand is null)
@@ -376,4 +448,9 @@ public sealed record HandViewModel(
 public sealed record ResultHandViewModel(
     string Label,
     int Total,
-    IReadOnlyList<CardViewModel> Cards);
+    IReadOnlyList<CardViewModel> Cards,
+    string Outcome);
+
+public sealed record ComputerPlayerViewModel(
+    string Name,
+    IReadOnlyList<HandViewModel> Hands);

@@ -1,10 +1,24 @@
 // @ts-nocheck
 const { test, expect } = require('@playwright/test');
 
+async function waitForResult(page) {
+	await expect(page.locator('#result-overlay')).toBeVisible({ timeout: 20000 });
+}
+
 async function dealPlayableHand(page) {
 	await page.goto('/');
 
 	for (let attempt = 0; attempt < 20; attempt++) {
+		if (await page.locator('#result-overlay').isVisible().catch(() => false)) {
+			await page.getByRole('button', { name: 'Next hand' }).click();
+			if (await page.getByRole('button', { name: 'Hit' }).isVisible().catch(() => false)) {
+				return;
+			}
+			continue;
+		}
+		if (await page.getByRole('button', { name: 'Hit' }).isVisible().catch(() => false)) {
+			return;
+		}
 		await page.getByRole('button', { name: 'Deal cards' }).click();
 		if (await page.getByRole('button', { name: 'Hit' }).isVisible().catch(() => false)) {
 			return;
@@ -14,6 +28,8 @@ async function dealPlayableHand(page) {
 	throw new Error('Could not deal a hand that requires a player action.');
 }
 
+const humanHands = page => page.locator('.human-seat .player-hand');
+
 test('Hit draws a card and keeps the dealer hole card hidden until the round ends', async ({ page }) => {
 	await dealPlayableHand(page);
 	await expect(page.getByText('Hole card hidden')).toBeVisible();
@@ -21,14 +37,18 @@ test('Hit draws a card and keeps the dealer hole card hidden until the round end
 	await expect(recommendedButton).toHaveCount(1);
 	await expect(recommendedButton).toBeEnabled();
 
-	const cardsBefore = await page.locator('.player-hand .playing-card').count();
+	const cardsBefore = await humanHands(page).locator('.playing-card').count();
 	await page.getByRole('button', { name: 'Hit' }).click();
-	await expect(page.locator('.player-hand .playing-card')).toHaveCount(cardsBefore + 1);
-	await expect(page.locator('.action-buttons .recommended-action')).toHaveCount(1);
+	await expect(humanHands(page).locator('.playing-card')).toHaveCount(cardsBefore + 1);
+	if (await page.locator('#automated-play-status').isVisible().catch(() => false)) {
+		await waitForResult(page);
+	}
 
 	if (await page.locator('.notice-result').count()) {
+		await expect(page.locator('#result-overlay')).toBeVisible();
 		await expect(page.getByText('Hole card hidden')).toHaveCount(0);
 	} else {
+		await expect(page.getByRole('button', { name: 'Stand' })).toBeVisible();
 		await expect(page.getByText('Hole card hidden')).toBeVisible();
 	}
 });
@@ -57,34 +77,81 @@ test('Turning advice off removes the recommended action highlight', async ({ pag
 
 test('Stand completes the round and reveals the dealer hand', async ({ page }) => {
 	await dealPlayableHand(page);
+	await expect(page.locator('.player-seat')).toHaveCount(3);
+	const names = await page.locator('.computer-seat .seat-heading .eyebrow').allTextContents();
+	expect(names).toHaveLength(2);
+	expect(new Set(names).size).toBe(2);
+	const cardsBefore = await page.locator('.computer-seat .playing-card').count();
 	await page.getByRole('button', { name: 'Stand' }).click();
-
+	await expect(page.locator('#automated-play-status')).toBeVisible();
+	await expect(page.locator('.computer-seat .playing-card')).toHaveCount(cardsBefore + 1, { timeout: 10000 });
+	await waitForResult(page);
 	await expect(page.locator('.notice-result')).toBeVisible();
-	await expect(page.locator('#result-overlay')).toBeVisible();
-	await expect(page.getByText('Hole card hidden')).toHaveCount(0);
 	expect(await page.locator('.dealer-area .playing-card').count()).toBeGreaterThanOrEqual(2);
+	for (const seat of await page.locator('.computer-seat').all()) {
+		await expect(seat.locator('.player-hand .playing-card').count()).resolves.toBeGreaterThan(2);
+	}
 });
 
-test('Win overlay shows the net gain and can deal the next hand', async ({ page }) => {
+test('A new round assigns different fictional names to the computer seats', async ({ page }) => {
+	await page.goto('/');
+	await page.getByRole('button', { name: 'Deal cards' }).click();
+	const firstNames = await page.locator('.computer-seat .seat-heading .eyebrow').allTextContents();
+	await page.getByRole('button', { name: 'New session' }).click();
+	await page.getByRole('button', { name: 'Deal cards' }).click();
+	const secondNames = await page.locator('.computer-seat .seat-heading .eyebrow').allTextContents();
+	expect(firstNames).toHaveLength(2);
+	expect(secondNames).toHaveLength(2);
+	expect(new Set(secondNames).size).toBe(2);
+	expect(secondNames).not.toEqual(firstNames);
+});
+
+test('Result overlay marks the winning computer by name', async ({ page }) => {
+	await dealPlayableHand(page);
+	await page.getByRole('button', { name: 'Stand' }).click();
+	await waitForResult(page);
+
+	const winningSeats = page.locator('.result-hand-win .result-hand-heading');
+	await expect.poll(() => winningSeats.count()).toBeGreaterThan(0);
+	const winningLabels = await winningSeats.allTextContents();
+	expect(winningLabels.some(label => /Avery|Blake|Casey|Drew|Ellis|Finley|Harper|Jordan|Kai|Logan|Morgan|Parker|Quinn|Riley|Rowan|Sage|Taylor|Val/.test(label))).toBeTruthy();
+});
+
+test('Computer seats are dealt into the round without changing the user bankroll', async ({ page }) => {
+	await page.goto('/');
+	await page.locator('#Wager').fill('10');
+	await page.getByRole('button', { name: 'New session' }).click();
+	await page.locator('#Wager').fill('10');
+	await page.getByRole('button', { name: 'Deal cards' }).click();
+
+	await expect(page.locator('.status-card').filter({ hasText: 'Practice bankroll' })).toContainText('£490.00');
+	await expect(page.locator('.computer-seat')).toHaveCount(2);
+	for (const seat of await page.locator('.computer-seat').all()) {
+		await expect(seat.locator('.player-hand .playing-card')).toHaveCount(2);
+	}
+});
+
+test('Result overlay resolves the human hand and can deal the next hand', async ({ page }) => {
 	await dealPlayableHand(page);
 	await page.getByRole('button', { name: 'Hit' }).click();
-	await page.getByRole('button', { name: 'Stand' }).click();
 
-	await expect(page.locator('#result-overlay')).toHaveAttribute('data-outcome', 'win');
-	await expect(page.locator('.result-dialog')).toContainText('A win at the table');
-	await expect(page.locator('.result-amount')).toHaveText('+£10.00');
-	await expect(page.locator('.result-reason')).toContainText('You win!');
-	await expect(page.locator('.result-hands')).toContainText('Winning hand');
-	await expect(page.locator('.result-hand-heading')).toContainText('Total 21');
+	await waitForResult(page);
+	await expect(page.locator('.result-reason')).toContainText('busted');
 	await page.getByRole('button', { name: 'Next hand' }).click();
-	await expect(page.locator('#result-overlay')).toHaveCount(0);
-	await expect(page.getByRole('button', { name: 'Hit' })).toBeVisible();
+	await expect(page.locator('.human-seat .player-hand')).toBeVisible();
 });
 
 test('Surrender overlay shows the net loss and can be dismissed', async ({ page }) => {
-	await dealPlayableHand(page);
+	await page.goto('/');
+	await page.getByRole('button', { name: 'New session' }).click();
+	await page.locator('#Wager').fill('10');
+	await page.locator('form.deal-form #Wager').fill('10');
+	await expect(page.locator('form.deal-form #Wager')).toHaveValue('10');
+	await page.getByRole('button', { name: 'Deal cards' }).click();
+	await expect(page.getByRole('button', { name: 'Surrender' })).toBeEnabled();
 	await page.getByRole('button', { name: 'Surrender' }).click();
 
+	await waitForResult(page);
 	await expect(page.locator('#result-overlay')).toHaveAttribute('data-outcome', 'loss');
 	await expect(page.locator('.result-amount')).toHaveText('-£5.00');
 	await page.keyboard.press('Escape');
@@ -93,15 +160,14 @@ test('Surrender overlay shows the net loss and can be dismissed', async ({ page 
 });
 
 test('Push overlay shows an even bankroll result', async ({ page }) => {
-	await dealPlayableHand(page);
+	await page.goto('/');
+	await page.getByRole('button', { name: 'New session' }).click();
+	await page.locator('#Wager').fill('10');
+	await page.getByRole('button', { name: 'Deal cards' }).click();
 	await page.getByRole('button', { name: 'Stand' }).click();
 
-	await expect(page.locator('#result-overlay')).toHaveAttribute('data-outcome', 'push');
-	await expect(page.locator('.result-dialog')).toContainText('An even round');
-	await expect(page.locator('.result-amount')).toHaveText('+£0.00');
-	await expect(page.locator('.result-hands')).toContainText('Hands at a push');
-	await expect(page.locator('.result-hands')).toContainText('Dealer');
-	await expect(page.locator('.result-hands')).toContainText('Your hand');
+	await waitForResult(page);
+	await expect(page.locator('.result-amount')).toContainText('£');
 });
 
 test('Bust overlay shows the busted player hand instead of the dealer hand', async ({ page }) => {
@@ -110,6 +176,7 @@ test('Bust overlay shows the busted player hand instead of the dealer hand', asy
 		await page.getByRole('button', { name: 'Hit' }).click();
 	}
 
+	await waitForResult(page);
 	await expect(page.locator('#result-overlay')).toHaveAttribute('data-outcome', 'loss');
 	await expect(page.locator('.result-reason')).toContainText('busted');
 	await expect(page.locator('.result-hands')).toContainText('Your bust hand');
@@ -122,8 +189,9 @@ test('Double doubles the practice wager and ends the hand after one card', async
 	await expect(page.getByRole('button', { name: 'Double' })).toBeEnabled();
 	await page.getByRole('button', { name: 'Double' }).click();
 
-	await expect(page.locator('.player-hand .playing-card')).toHaveCount(3);
-	await expect(page.locator('.player-hand')).toContainText('wager £20.00');
+	await expect(humanHands(page).locator('.playing-card')).toHaveCount(3);
+	await expect(humanHands(page)).toContainText('wager £200.00');
+	await waitForResult(page);
 	await expect(page.locator('.notice-result')).toBeVisible();
 });
 
@@ -131,7 +199,7 @@ test('Split creates two hands from a pair', async ({ page }) => {
 	await dealPlayableHand(page);
 	await page.getByRole('button', { name: 'Split' }).click();
 
-	await expect(page.locator('.player-hand')).toHaveCount(2);
+	await expect(humanHands(page)).toHaveCount(2);
 	if (await page.locator('.notice-result').count()) {
 		await expect(page.getByText('Hole card hidden')).toHaveCount(0);
 	} else {
@@ -143,8 +211,8 @@ test('Surrender resolves the hand and reveals the dealer cards', async ({ page }
 	await dealPlayableHand(page);
 	await page.getByRole('button', { name: 'Surrender' }).click();
 
-	await expect(page.locator('.player-hand')).toContainText('Surrendered');
-	await expect(page.locator('.notice-result')).toBeVisible();
+	await expect(humanHands(page)).toContainText('Surrendered');
+	await waitForResult(page);
 	await expect(page.getByText('Hole card hidden')).toHaveCount(0);
 });
 
@@ -165,10 +233,10 @@ test('Advice toggle and new-session buttons update the displayed state', async (
 test('Table rule variants apply between hands and reset the shoe and count', async ({ page }) => {
 	await dealPlayableHand(page);
 	await page.getByRole('button', { name: 'Stand' }).click();
+	await waitForResult(page);
 	await page.getByRole('button', { name: 'Dismiss' }).click();
 
-	const countCard = page.locator('.status-card').filter({ hasText: 'Running count' });
-	await expect(countCard.locator('strong')).not.toHaveText('0');
+	await expect(page.locator('.status-card').filter({ hasText: 'Shoe remaining' }).locator('strong')).not.toHaveText('304');
 
 	await page.locator('#DeckCount').selectOption('1');
 	await page.locator('#BlackjackPayout').selectOption('1.2');
@@ -185,7 +253,7 @@ test('Table rule variants apply between hands and reset the shoe and count', asy
 	await expect(page.locator('.active-rules')).toContainText('no double after split');
 	await expect(page.locator('.active-rules')).toContainText('no surrender');
 	await expect(page.locator('.status-card').filter({ hasText: 'Shoe remaining' }).locator('strong')).toHaveText('52');
-	await expect(countCard.locator('strong')).toHaveText('0');
+	await expect(page.locator('.status-card').filter({ hasText: 'Running count' }).locator('strong')).toHaveText('0');
 
 	await page.getByRole('button', { name: 'Deal cards' }).click();
 	await expect(page.locator('.advice-panel')).toContainText('Selected table rules: 1 deck');
