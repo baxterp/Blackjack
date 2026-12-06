@@ -44,6 +44,7 @@ public sealed class IndexModel(
     public int ShoeCardsRemaining { get; private set; }
     public bool HasRound { get; private set; }
     public bool IsComplete { get; private set; }
+    public bool IsBankrupt { get; private set; }
     public bool AutomatedPlayActive { get; private set; }
     public bool DealerHoleHidden { get; private set; }
     public int? DealerTotal { get; private set; }
@@ -76,11 +77,31 @@ public sealed class IndexModel(
     public IActionResult OnPostDeal()
     {
         var (table, count) = LoadState();
+        if (table.Bankroll <= 0)
+        {
+            Message = "Your practice bankroll is empty. Start a new session to play again.";
+            Populate(table, count);
+            return Page();
+        }
+
         if (!ModelState.IsValid)
         {
             Message = "Enter a valid practice wager.";
             Populate(table, count);
             return Page();
+        }
+
+        if (Wager <= 0)
+        {
+            Message = "Your wager must be greater than zero.";
+            Populate(table, count);
+            return Page();
+        }
+
+        if (Wager > table.Bankroll)
+        {
+            Wager = table.Bankroll;
+            ModelState.Remove(nameof(Wager));
         }
 
         try
@@ -293,6 +314,7 @@ public sealed class IndexModel(
 
         var round = table.Round;
         HasRound = round is not null;
+        IsBankrupt = table.Bankroll <= 0 && (round is null || round.IsComplete);
         if (round is null)
         {
             return;

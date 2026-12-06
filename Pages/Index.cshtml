@@ -187,15 +187,24 @@
     {
         <div class="result-overlay" id="result-overlay" data-outcome="@Model.OutcomeTone" aria-hidden="false">
             <div class="result-backdrop"></div>
-            <section class="result-dialog result-@Model.OutcomeTone" role="dialog" aria-modal="true" aria-labelledby="result-title" aria-describedby="result-description" tabindex="-1">
+            <section class="result-dialog result-@Model.OutcomeTone @(Model.IsBankrupt ? "result-bankrupt" : "")" role="dialog" aria-modal="true" aria-labelledby="result-title" aria-describedby="result-description" tabindex="-1">
                 <button class="result-close" type="button" data-dismiss-result aria-label="Review the table">×</button>
-                <p class="eyebrow">HAND COMPLETE</p>
-                <h2 id="result-title">@Model.OutcomeTitle</h2>
-                <p class="result-amount">@(Model.NetResult >= 0 ? "+" : "-")£@Math.Abs(Model.NetResult).ToString("0.00")</p>
-                <div id="result-description" class="result-reason">
-                    <span class="result-section-label">Why the hand ended</span>
-                    <p>@Model.ResultMessage</p>
-                </div>
+                @if (Model.IsBankrupt)
+                {
+                    <p class="eyebrow">BANKROLL EMPTY</p>
+                    <h2 id="result-title">You Loose Maybe this Game isn't for you</h2>
+                    <p id="result-description" class="result-reason">Your practice bankroll has run out. Start a new session if you'd like to try again.</p>
+                }
+                else
+                {
+                    <p class="eyebrow">HAND COMPLETE</p>
+                    <h2 id="result-title">@Model.OutcomeTitle</h2>
+                    <p class="result-amount">@(Model.NetResult >= 0 ? "+" : "-")£@Math.Abs(Model.NetResult).ToString("0.00")</p>
+                    <div id="result-description" class="result-reason">
+                        <span class="result-section-label">Why the hand ended</span>
+                        <p>@Model.ResultMessage</p>
+                    </div>
+                }
                 @if (Model.ResultHands.Count > 0)
                 {
                     <div class="result-hands" aria-label="@Model.ResultHandsTitle">
@@ -219,7 +228,16 @@
                 }
                 <div class="result-actions">
                     <button type="button" class="button button-secondary" data-dismiss-result>Dismiss</button>
-                    <button type="submit" class="button button-primary" form="deal-form">Next hand</button>
+                    @if (Model.IsBankrupt)
+                    {
+                        <form method="post" asp-page-handler="Reset">
+                            <button type="submit" class="button button-primary">New session</button>
+                        </form>
+                    }
+                    else
+                    {
+                        <button type="submit" class="button button-primary" form="deal-form">Next hand</button>
+                    }
                 </div>
             </section>
         </div>
@@ -234,7 +252,11 @@
                 </div>
             </div>
 
-            @if (!Model.HasRound || Model.IsComplete)
+            @if (Model.IsBankrupt)
+            {
+                <p class="panel-note">Your practice bankroll is empty. Start a new session to play again.</p>
+            }
+            else if (!Model.HasRound || Model.IsComplete)
             {
                 <form method="post" asp-page-handler="Deal" class="deal-form" id="deal-form">
                     <label asp-for="Wager">Practice wager</label>
