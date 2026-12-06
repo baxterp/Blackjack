@@ -140,7 +140,31 @@
                 <p class="eyebrow">HAND COMPLETE</p>
                 <h2 id="result-title">@Model.OutcomeTitle</h2>
                 <p class="result-amount">@(Model.NetResult >= 0 ? "+" : "-")£@Math.Abs(Model.NetResult).ToString("0.00")</p>
-                <p id="result-description" class="panel-note">@Model.ResultMessage</p>
+                <div id="result-description" class="result-reason">
+                    <span class="result-section-label">Why the hand ended</span>
+                    <p>@Model.ResultMessage</p>
+                </div>
+                @if (Model.ResultHands.Count > 0)
+                {
+                    <div class="result-hands" aria-label="@Model.ResultHandsTitle">
+                        <span class="result-section-label">@Model.ResultHandsTitle</span>
+                        @foreach (var hand in Model.ResultHands)
+                        {
+                            <div class="result-hand">
+                                <div class="result-hand-heading"><span>@hand.Label</span><strong>Total @hand.Total</strong></div>
+                                <div class="result-cards" aria-label="@hand.Label cards">
+                                    @foreach (var card in hand.Cards)
+                                    {
+                                        <div class="playing-card result-playing-card @(card.IsRed ? "card-red" : "")">
+                                            <span class="card-corner"><span class="card-rank">@card.Rank</span><span class="card-suit">@card.Suit</span></span>
+                                            <span class="card-center">@card.Suit</span>
+                                        </div>
+                                    }
+                                </div>
+                            </div>
+                        }
+                    </div>
+                }
                 <div class="result-actions">
                     <button type="button" class="button button-secondary" data-dismiss-result>Dismiss</button>
                     <button type="submit" class="button button-primary" form="deal-form">Next hand</button>
@@ -175,11 +199,11 @@
             else
             {
                 <div class="action-buttons">
-                    <form method="post" asp-page-handler="Action"><input type="hidden" name="action" value="Hit" /><button type="submit" class="button button-primary" disabled="@(!Model.CanHit)">Hit</button></form>
-                    <form method="post" asp-page-handler="Action"><input type="hidden" name="action" value="Stand" /><button type="submit" class="button button-secondary" disabled="@(!Model.CanStand)">Stand</button></form>
-                    <form method="post" asp-page-handler="Action"><input type="hidden" name="action" value="Double" /><button type="submit" class="button button-secondary" disabled="@(!Model.CanDouble)">Double</button></form>
-                    <form method="post" asp-page-handler="Action"><input type="hidden" name="action" value="Split" /><button type="submit" class="button button-secondary" disabled="@(!Model.CanSplit)">Split</button></form>
-                    <form method="post" asp-page-handler="Action"><input type="hidden" name="action" value="Surrender" /><button type="submit" class="button button-secondary" disabled="@(!Model.CanSurrender)">Surrender</button></form>
+                    <form method="post" asp-page-handler="Action"><input type="hidden" name="action" value="Hit" /><button type="submit" class="button button-primary @(Model.AdviceEnabled && Model.CanHit && Model.RecommendedAction == "Hit" ? "recommended-action" : "")" disabled="@(!Model.CanHit)">Hit</button></form>
+                    <form method="post" asp-page-handler="Action"><input type="hidden" name="action" value="Stand" /><button type="submit" class="button button-secondary @(Model.AdviceEnabled && Model.CanStand && Model.RecommendedAction == "Stand" ? "recommended-action" : "")" disabled="@(!Model.CanStand)">Stand</button></form>
+                    <form method="post" asp-page-handler="Action"><input type="hidden" name="action" value="Double" /><button type="submit" class="button button-secondary @(Model.AdviceEnabled && Model.CanDouble && Model.RecommendedAction == "Double" ? "recommended-action" : "")" disabled="@(!Model.CanDouble)">Double</button></form>
+                    <form method="post" asp-page-handler="Action"><input type="hidden" name="action" value="Split" /><button type="submit" class="button button-secondary @(Model.AdviceEnabled && Model.CanSplit && Model.RecommendedAction == "Split" ? "recommended-action" : "")" disabled="@(!Model.CanSplit)">Split</button></form>
+                    <form method="post" asp-page-handler="Action"><input type="hidden" name="action" value="Surrender" /><button type="submit" class="button button-secondary @(Model.AdviceEnabled && Model.CanSurrender && Model.RecommendedAction == "Surrender" ? "recommended-action" : "")" disabled="@(!Model.CanSurrender)">Surrender</button></form>
                 </div>
                 <p class="panel-note">Unavailable actions are disabled based on the hand and your practice bankroll.</p>
             }

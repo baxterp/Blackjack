@@ -4,6 +4,14 @@
 		const resultOverlay = document.getElementById('result-overlay');
 		const resultDialog = resultOverlay?.querySelector('.result-dialog');
 
+		document.addEventListener('submit', event => {
+				if (event.target instanceof HTMLFormElement && event.target.closest('.action-buttons')) {
+					document.querySelectorAll('.action-buttons .recommended-action').forEach(button => {
+						button.classList.remove('recommended-action');
+					});
+				}
+		});
+
 		if (resultOverlay && resultDialog) {
 				document.body.classList.add('result-open');
 				resultDialog.focus({ preventScroll: true });

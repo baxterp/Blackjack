@@ -17,16 +17,42 @@ async function dealPlayableHand(page) {
 test('Hit draws a card and keeps the dealer hole card hidden until the round ends', async ({ page }) => {
 	await dealPlayableHand(page);
 	await expect(page.getByText('Hole card hidden')).toBeVisible();
+	const recommendedButton = page.locator('.action-buttons .recommended-action');
+	await expect(recommendedButton).toHaveCount(1);
+	await expect(recommendedButton).toBeEnabled();
 
 	const cardsBefore = await page.locator('.player-hand .playing-card').count();
 	await page.getByRole('button', { name: 'Hit' }).click();
 	await expect(page.locator('.player-hand .playing-card')).toHaveCount(cardsBefore + 1);
+	await expect(page.locator('.action-buttons .recommended-action')).toHaveCount(1);
 
 	if (await page.locator('.notice-result').count()) {
 		await expect(page.getByText('Hole card hidden')).toHaveCount(0);
 	} else {
 		await expect(page.getByText('Hole card hidden')).toBeVisible();
 	}
+});
+
+test('Selecting an action clears the current recommendation highlight before submission', async ({ page }) => {
+	await dealPlayableHand(page);
+	await page.evaluate(() => {
+		const actionForm = document.querySelector('.action-buttons form');
+		document.addEventListener('submit', event => {
+			if (event.target === actionForm) {
+				event.preventDefault();
+			}
+		}, { once: true });
+		actionForm.requestSubmit();
+	});
+	await expect(page.locator('.action-buttons .recommended-action')).toHaveCount(0);
+});
+
+test('Turning advice off removes the recommended action highlight', async ({ page }) => {
+	await dealPlayableHand(page);
+	await expect(page.locator('.action-buttons .recommended-action')).toHaveCount(1);
+	await page.getByRole('button', { name: 'Turn off' }).click();
+	await expect(page.locator('.action-buttons .recommended-action')).toHaveCount(0);
+	await expect(page.getByText('Advice is off.')).toBeVisible();
 });
 
 test('Stand completes the round and reveals the dealer hand', async ({ page }) => {
@@ -47,6 +73,9 @@ test('Win overlay shows the net gain and can deal the next hand', async ({ page 
 	await expect(page.locator('#result-overlay')).toHaveAttribute('data-outcome', 'win');
 	await expect(page.locator('.result-dialog')).toContainText('A win at the table');
 	await expect(page.locator('.result-amount')).toHaveText('+£10.00');
+	await expect(page.locator('.result-reason')).toContainText('You win!');
+	await expect(page.locator('.result-hands')).toContainText('Winning hand');
+	await expect(page.locator('.result-hand-heading')).toContainText('Total 21');
 	await page.getByRole('button', { name: 'Next hand' }).click();
 	await expect(page.locator('#result-overlay')).toHaveCount(0);
 	await expect(page.getByRole('button', { name: 'Hit' })).toBeVisible();
@@ -70,6 +99,22 @@ test('Push overlay shows an even bankroll result', async ({ page }) => {
 	await expect(page.locator('#result-overlay')).toHaveAttribute('data-outcome', 'push');
 	await expect(page.locator('.result-dialog')).toContainText('An even round');
 	await expect(page.locator('.result-amount')).toHaveText('+£0.00');
+	await expect(page.locator('.result-hands')).toContainText('Hands at a push');
+	await expect(page.locator('.result-hands')).toContainText('Dealer');
+	await expect(page.locator('.result-hands')).toContainText('Your hand');
+});
+
+test('Bust overlay shows the busted player hand instead of the dealer hand', async ({ page }) => {
+	await dealPlayableHand(page);
+	for (let hit = 0; hit < 10 && await page.getByRole('button', { name: 'Hit' }).isVisible().catch(() => false); hit++) {
+		await page.getByRole('button', { name: 'Hit' }).click();
+	}
+
+	await expect(page.locator('#result-overlay')).toHaveAttribute('data-outcome', 'loss');
+	await expect(page.locator('.result-reason')).toContainText('busted');
+	await expect(page.locator('.result-hands')).toContainText('Your bust hand');
+	await expect(page.locator('.result-hands')).toContainText('Your hand');
+	await expect(page.locator('.result-hands')).not.toContainText('Dealer');
 });
 
 test('Double doubles the practice wager and ends the hand after one card', async ({ page }) => {

@@ -286,6 +286,16 @@ public sealed class BlackjackSimulator(ICardRandomSource randomSource)
                 : "Dealer blackjack. The dealer wins.";
         }
 
+        if (round.PlayerHands.All(hand => hand.IsBust || hand.IsSurrendered) && round.PlayerHands.Any(hand => hand.IsBust))
+        {
+            return "Your hand busted. The dealer wins.";
+        }
+
+        if (round.PlayerHands.Any(hand => hand.IsBust))
+        {
+            return "One or more player hands busted. The remaining hands were settled against the dealer.";
+        }
+
         var wins = round.PlayerHands.Count(hand => !hand.IsBust && !hand.IsSurrendered && (round.DealerValue > 21 || hand.Value > round.DealerValue));
         var losses = round.PlayerHands.Count(hand => hand.IsBust || (!hand.IsSurrendered && hand.Value < round.DealerValue && round.DealerValue <= 21));
         if (wins > 0 && losses == 0) return "You win!";
