@@ -53,6 +53,24 @@ test('Hit draws a card and keeps the dealer hole card hidden until the round end
 	}
 });
 
+test('After a mobile action, the remaining action buttons scroll into view', async ({ page }) => {
+	await page.setViewportSize({ width: 390, height: 844 });
+	await page.goto('/');
+	for (let attempt = 0; attempt < 20; attempt++) {
+		if (await page.getByRole('button', { name: 'Hit' }).isVisible().catch(() => false)) break;
+		if (await page.locator('#result-overlay').isVisible().catch(() => false)) await page.getByRole('button', { name: 'Next hand' }).click();
+		else await page.getByRole('button', { name: 'Deal cards' }).click();
+	}
+	await expect(page.getByRole('button', { name: 'Hit' })).toBeVisible();
+	await page.evaluate(() => window.scrollTo(0, 0));
+	const actionForm = page.locator('.action-buttons form').filter({ has: page.locator('input[name="action"][value="Hit"]') });
+	await actionForm.locator('button').click();
+	await expect.poll(() => page.locator('.action-panel').evaluate(element => {
+		const bounds = element.getBoundingClientRect();
+		return bounds.top >= 0 && bounds.bottom <= window.innerHeight;
+	})).toBe(true);
+});
+
 test('Selecting an action clears the current recommendation highlight before submission', async ({ page }) => {
 	await dealPlayableHand(page);
 	await page.evaluate(() => {

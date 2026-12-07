@@ -5,6 +5,17 @@
 		const resultDialog = resultOverlay?.querySelector('.result-dialog');
 		const tablePanel = document.querySelector('.table-panel');
 		const automatedForm = document.getElementById('automated-play-form');
+		const scrollToActionsKey = 'blackjack-scroll-to-actions';
+		if (window.matchMedia('(max-width: 620px)').matches && sessionStorage.getItem(scrollToActionsKey) === 'true') {
+			requestAnimationFrame(() => {
+				const actionPanel = document.querySelector('.action-panel');
+				if (!actionPanel) return;
+				actionPanel.scrollIntoView({ behavior: 'smooth', block: 'center' });
+				sessionStorage.removeItem(scrollToActionsKey);
+			});
+		} else {
+			sessionStorage.removeItem(scrollToActionsKey);
+		}
 
 		const cardMarkup = card => `<div class="playing-card${card.isRed ? ' card-red' : ''}"><span class="card-corner"><span class="card-rank">${card.rank}</span><span class="card-suit">${card.suit}</span></span><span class="card-center">${card.suit}</span></div>`;
 		const updateAutomatedTable = state => {
@@ -68,6 +79,7 @@
 
 		document.addEventListener('submit', event => {
 				if (event.target instanceof HTMLFormElement && event.target.closest('.action-buttons')) {
+					sessionStorage.setItem(scrollToActionsKey, 'true');
 					document.querySelectorAll('.action-buttons .recommended-action').forEach(button => {
 						button.classList.remove('recommended-action');
 					});
