@@ -93,10 +93,6 @@
                     <section class="player-seat human-seat" aria-label="Your seat" data-current-turn="@((Model.HasRound && !Model.IsComplete && !Model.AutomatedPlayActive).ToString().ToLowerInvariant())">
                         <div class="seat-heading">
                             <p class="eyebrow">YOU</p>
-                            @if (!Model.IsComplete && Model.HasRound)
-                            {
-                                <span class="hand-tag">Your turn</span>
-                            }
                         </div>
                         @for (var index = 0; index < Model.PlayerHands.Count; index++)
                         {
