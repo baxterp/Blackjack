@@ -91,13 +91,6 @@ public sealed class IndexModel(
             return Page();
         }
 
-        if (Wager <= 0)
-        {
-            Message = "Your wager must be greater than zero.";
-            Populate(table, count);
-            return Page();
-        }
-
         if (Wager > table.Bankroll)
         {
             Wager = table.Bankroll;
@@ -296,6 +289,7 @@ public sealed class IndexModel(
     private void Populate(BlackjackTableState table, HiLoCounter count)
     {
         Bankroll = table.Bankroll;
+        IsBankrupt = table.Bankroll <= 0;
         RunningCount = count.RunningCount;
         TrueCount = count.TrueCount;
         DecksRemaining = (int)Math.Ceiling(count.DecksRemaining);
@@ -314,7 +308,6 @@ public sealed class IndexModel(
 
         var round = table.Round;
         HasRound = round is not null;
-        IsBankrupt = table.Bankroll <= 0 && (round is null || round.IsComplete);
         if (round is null)
         {
             return;

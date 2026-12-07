@@ -131,48 +131,6 @@ test('Computer seats are dealt into the round without changing the user bankroll
 	}
 });
 
-test('An oversized wager is capped at the bankroll and bankruptcy offers a new session', async ({ page }) => {
-	await page.goto('/');
-	await page.getByRole('button', { name: 'New session' }).click();
-	await page.locator('#Wager').evaluate(input => input.max = '1000');
-	await page.locator('#Wager').fill('999');
-	await page.getByRole('button', { name: 'Deal cards' }).click();
-
-	await expect(page.locator('.status-card').filter({ hasText: 'Practice bankroll' })).toContainText('£0.00');
-	await expect(page.locator('.human-seat .player-hand')).toContainText('wager £500.00');
-	await page.getByRole('button', { name: 'Hit' }).click();
-	await waitForResult(page);
-	await expect(page.locator('#result-title')).toHaveText("You Loose Maybe this Game isn't for you");
-	await expect(page.locator('.result-bankrupt')).toBeVisible();
-	await page.locator('.result-actions').getByRole('button', { name: 'New session' }).click();
-	await expect(page.locator('.status-card').filter({ hasText: 'Practice bankroll' })).toContainText('£500.00');
-});
-
-test('A direct deal request cannot start a hand with no bankroll', async ({ page }) => {
-	await page.goto('/');
-	await page.getByRole('button', { name: 'New session' }).click();
-	await page.locator('#Wager').evaluate(input => input.max = '1000');
-	await page.locator('#Wager').fill('999');
-	await page.getByRole('button', { name: 'Deal cards' }).click();
-	await page.getByRole('button', { name: 'Hit' }).click();
-	await waitForResult(page);
-	await expect(page.locator('#result-title')).toHaveText("You Loose Maybe this Game isn't for you");
-
-	const result = await page.evaluate(async () => {
-		const token = document.querySelector('input[name="__RequestVerificationToken"]').value;
-		const data = new FormData();
-		data.set('Wager', '1');
-		data.set('__RequestVerificationToken', token);
-		const response = await fetch('/?handler=Deal', { method: 'POST', body: data, credentials: 'same-origin' });
-		return { ok: response.ok, html: await response.text() };
-	});
-	expect(result.ok).toBeTruthy();
-	expect(result.html).toContain("You Loose Maybe this Game isn't for you");
-	expect(result.html).toContain('Your practice bankroll is empty. Start a new session to play again.');
-	await expect(page.locator('.status-card').filter({ hasText: 'Practice bankroll' })).toContainText('£0.00');
-	await expect(page.locator('#result-title')).toHaveText("You Loose Maybe this Game isn't for you");
-});
-
 test('Result overlay resolves the human hand and can deal the next hand', async ({ page }) => {
 	await dealPlayableHand(page);
 	await page.getByRole('button', { name: 'Hit' }).click();

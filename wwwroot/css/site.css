@@ -212,7 +212,6 @@ body[aria-busy="true"] { overflow: hidden; }
 .result-win { --result-accent: #d7ed9f; }
 .result-loss { --result-accent: #e89a83; }
 .result-push { --result-accent: var(--gold-light); }
-.result-bankrupt { --result-accent: #f08e82; border-color: rgb(240 142 130 / 58%); }
 .result-close { position: absolute; top: .8rem; right: .9rem; display: grid; width: 2.2rem; height: 2.2rem; place-items: center; border: 1px solid rgb(244 238 224 / 16%); border-radius: 50%; color: #d2ddcf; background: rgb(255 255 255 / 4%); font-size: 1.35rem; cursor: pointer; }
 .result-dialog .eyebrow { margin-top: .35rem; }
 .result-dialog h2 { margin: 0; color: var(--cream); font-family: Georgia, "Times New Roman", serif; font-size: clamp(1.8rem, 6vw, 2.45rem); font-weight: 500; letter-spacing: -.035em; }
