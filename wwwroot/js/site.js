@@ -75,10 +75,12 @@
 		});
 
 		if (resultOverlay && resultDialog) {
+				const terminalResult = resultOverlay.dataset.terminal === 'true';
 				document.body.classList.add('result-open');
 				resultDialog.focus({ preventScroll: true });
 
 				const dismissResult = () => {
+						if (terminalResult) return;
 						resultOverlay.hidden = true;
 						resultOverlay.setAttribute('aria-hidden', 'true');
 						document.body.classList.remove('result-open');
@@ -97,7 +99,7 @@
 						}
 						if (event.key === 'Escape') {
 								event.preventDefault();
-								dismissResult();
+								if (!terminalResult) dismissResult();
 								return;
 						}
 						if (event.key === 'Tab') {

@@ -12,7 +12,7 @@
             <p class="heading-copy">Play with fictional pounds. Learn the decisions, not the stakes.</p>
         </div>
         <form method="post" asp-page-handler="Reset">
-            <button type="submit" class="button button-secondary">New session</button>
+            <button type="submit" class="button button-secondary @(Model.IsBankrupt ? "new-session-highlight" : "")">New session</button>
         </form>
     </section>
 
@@ -185,15 +185,18 @@
 
     @if (Model.IsComplete)
     {
-        <div class="result-overlay" id="result-overlay" data-outcome="@Model.OutcomeTone" aria-hidden="false">
+        <div class="result-overlay" id="result-overlay" data-outcome="@Model.OutcomeTone" data-terminal="@Model.IsBankrupt.ToString().ToLowerInvariant()" aria-hidden="false">
             <div class="result-backdrop"></div>
             <section class="result-dialog result-@Model.OutcomeTone @(Model.IsBankrupt ? "result-bankrupt" : "")" role="dialog" aria-modal="true" aria-labelledby="result-title" aria-describedby="result-description" tabindex="-1">
-                <button class="result-close" type="button" data-dismiss-result aria-label="Review the table">×</button>
+                @if (!Model.IsBankrupt)
+                {
+                    <button class="result-close" type="button" data-dismiss-result aria-label="Review the table">×</button>
+                }
                 @if (Model.IsBankrupt)
                 {
                     <p class="eyebrow">BANKROLL EMPTY</p>
-                    <h2 id="result-title">You Loose Maybe this Game isn't for you</h2>
-                    <p id="result-description" class="result-reason">Your practice bankroll has run out. Start a new session if you'd like to try again.</p>
+                    <h2 id="result-title">You're out of money</h2>
+                    <p id="result-description" class="result-reason">Your practice bankroll has run out. Start a new session to play again.</p>
                 }
                 else
                 {
@@ -227,15 +230,15 @@
                     </div>
                 }
                 <div class="result-actions">
-                    <button type="button" class="button button-secondary" data-dismiss-result>Dismiss</button>
                     @if (Model.IsBankrupt)
                     {
                         <form method="post" asp-page-handler="Reset">
-                            <button type="submit" class="button button-primary">New session</button>
+                            <button type="submit" class="button button-primary new-session-highlight">New session</button>
                         </form>
                     }
                     else
                     {
+                        <button type="button" class="button button-secondary" data-dismiss-result>Dismiss</button>
                         <button type="submit" class="button button-primary" form="deal-form">Next hand</button>
                     }
                 </div>
@@ -252,7 +255,7 @@
                 </div>
             </div>
 
-            @if (Model.IsBankrupt)
+            @if (Model.IsBankrupt && Model.IsComplete)
             {
                 <p class="panel-note">Your practice bankroll is empty. Start a new session to play again.</p>
             }

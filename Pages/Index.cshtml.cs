@@ -155,6 +155,10 @@ public sealed class IndexModel(
     public IActionResult OnPostConfigure()
     {
         var (table, count) = LoadState();
+        if (table.Bankroll <= 0)
+        {
+            return BadRequest();
+        }
         if (!ModelState.IsValid)
         {
             Message = "Choose valid values for the table rules.";
@@ -186,6 +190,10 @@ public sealed class IndexModel(
     public IActionResult OnPostAction(string action)
     {
         var (table, count) = LoadState();
+        if (table.Bankroll <= 0)
+        {
+            return BadRequest();
+        }
         if (!Enum.TryParse<PlayerAction>(action, true, out var selectedAction))
         {
             Message = "Choose a valid action.";
@@ -196,6 +204,10 @@ public sealed class IndexModel(
         try
         {
             simulator.Act(table, selectedAction, count.TrueCount);
+            if (table.Bankroll <= 0 && table.Round is { IsComplete: false })
+            {
+                simulator.StopRoundForBankruptcy(table);
+            }
             RecordRevealedCards(table, count);
             SaveState(table, count);
         }

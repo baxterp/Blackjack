@@ -95,7 +95,11 @@ public sealed class BlackjackSimulator
             computer.Hands[0].IsFinished = computer.Hands[0].IsBlackjack;
         }
 
-        if (round.PlayerHands[0].IsBlackjack || IsDealerBlackjack(round))
+        if (table.Bankroll <= 0)
+        {
+            StopRoundForBankruptcy(table);
+        }
+        else if (round.PlayerHands[0].IsBlackjack || IsDealerBlackjack(round))
         {
             if (IsDealerBlackjack(round))
             {
@@ -237,6 +241,26 @@ public sealed class BlackjackSimulator
                 table.Bankroll += hand.Wager / 2;
                 AdvanceOrComplete(table, trueCount);
                 break;
+        }
+
+        if (table.Bankroll <= 0)
+        {
+            StopRoundForBankruptcy(table);
+        }
+    }
+
+    public void StopRoundForBankruptcy(BlackjackTableState table)
+    {
+        var round = table.Round ?? throw new InvalidOperationException("Start a round first.");
+        round.DealerRevealed = true;
+        round.AutomatedPlayActive = false;
+        round.IsComplete = true;
+        round.Outcome = RoundOutcome.Loss;
+        round.NetResult = table.Bankroll - round.StartingBankroll;
+        round.ResultMessage = "Your practice bankroll is empty. Start a new session to play again.";
+        foreach (var hand in round.PlayerHands.Concat(round.ComputerPlayers.SelectMany(player => player.Hands)))
+        {
+            hand.IsFinished = true;
         }
     }
 

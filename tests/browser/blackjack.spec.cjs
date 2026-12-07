@@ -131,6 +131,34 @@ test('Computer seats are dealt into the round without changing the user bankroll
 	}
 });
 
+test('An all-in wager immediately ends the game and requires a new session', async ({ page }) => {
+	await page.goto('/');
+	await page.getByRole('button', { name: 'New session' }).click();
+	await page.locator('#Wager').fill('500');
+	await page.getByRole('button', { name: 'Deal cards' }).click();
+
+	await expect(page.locator('.status-card').filter({ hasText: 'Practice bankroll' })).toContainText('£0.00');
+	await expect(page.locator('#result-overlay')).toHaveAttribute('data-terminal', 'true');
+	await expect(page.locator('#result-title')).toHaveText("You're out of money");
+	await expect(page.locator('.action-buttons')).toHaveCount(0);
+	const resetButton = page.locator('.game-heading').getByRole('button', { name: 'New session' });
+	await expect(resetButton).toHaveClass(/new-session-highlight/);
+	expect(await resetButton.evaluate(button => getComputedStyle(button).animationName)).toBe('recommended-pulse');
+
+	const token = await page.locator('input[name="__RequestVerificationToken"]').first().getAttribute('value');
+	for (const handler of ['Action', 'AdvanceAutomatedPlay']) {
+		const form = { __RequestVerificationToken: token };
+		if (handler === 'Action') form.action = 'Hit';
+		const response = await page.request.post(`/?handler=${handler}`, { form });
+		expect(response.status()).toBe(400);
+	}
+	await page.keyboard.press('Escape');
+	await expect(page.locator('#result-overlay')).toBeVisible();
+	await page.locator('#result-overlay').getByRole('button', { name: 'New session' }).click();
+	await expect(page.locator('.status-card').filter({ hasText: 'Practice bankroll' })).toContainText('£500.00');
+	await expect(page.locator('#result-overlay')).toHaveCount(0);
+});
+
 test('Result overlay resolves the human hand and can deal the next hand', async ({ page }) => {
 	await dealPlayableHand(page);
 	await page.getByRole('button', { name: 'Hit' }).click();
