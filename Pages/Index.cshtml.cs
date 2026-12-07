@@ -41,6 +41,8 @@ public sealed class IndexModel(
     public bool IsBankrupt { get; private set; }
     public bool AutomatedPlayActive { get; private set; }
     public bool DealerHoleHidden { get; private set; }
+    public bool IsDealerTurn { get; private set; }
+    public string? CurrentComputerPlayerName { get; private set; }
     public int? DealerTotal { get; private set; }
     public string? ResultMessage { get; private set; }
     public decimal NetResult { get; private set; }
@@ -417,6 +419,22 @@ public sealed class IndexModel(
                 false,
                 hand.IsBust,
                 hand.IsSurrendered)).ToList())).ToList();
+
+        if (!round.IsComplete && round.ActiveHand is null && round.AutomatedPlayActive)
+        {
+            for (var playerIndex = round.AutomatedPlayerIndex; playerIndex < round.ComputerPlayers.Count; playerIndex++)
+            {
+                var player = round.ComputerPlayers[playerIndex];
+                var handIndex = playerIndex == round.AutomatedPlayerIndex ? round.AutomatedHandIndex : 0;
+                if (player.Hands.Skip(handIndex).Any(hand => !hand.IsFinished && !hand.IsBlackjack))
+                {
+                    CurrentComputerPlayerName = player.Name;
+                    break;
+                }
+            }
+
+            IsDealerTurn = CurrentComputerPlayerName is null;
+        }
 
         var activeHand = round.ActiveHand;
         if (activeHand is null)

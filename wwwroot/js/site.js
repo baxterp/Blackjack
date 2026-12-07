@@ -6,11 +6,13 @@
 		const tablePanel = document.querySelector('.table-panel');
 		const automatedForm = document.getElementById('automated-play-form');
 		const scrollToActionsKey = 'blackjack-scroll-to-actions';
-		if (window.matchMedia('(max-width: 620px)').matches && sessionStorage.getItem(scrollToActionsKey) === 'true') {
+		if (window.matchMedia('(max-width: 620px)').matches) {
 			requestAnimationFrame(() => {
+				const currentTurn = document.querySelector('[data-current-turn="true"]');
 				const actionPanel = document.querySelector('.action-panel');
-				if (!actionPanel) return;
-				actionPanel.scrollIntoView({ behavior: 'smooth', block: 'center' });
+				const target = currentTurn ?? (sessionStorage.getItem(scrollToActionsKey) === 'true' ? actionPanel : null);
+				if (!target) return;
+				target.scrollIntoView({ behavior: 'smooth', block: 'center' });
 				sessionStorage.removeItem(scrollToActionsKey);
 			});
 		} else {

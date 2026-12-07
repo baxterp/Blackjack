@@ -90,7 +90,7 @@
             else
             {
                 <div class="player-seats">
-                    <section class="player-seat human-seat" aria-label="Your seat">
+                    <section class="player-seat human-seat" aria-label="Your seat" data-current-turn="@((Model.HasRound && !Model.IsComplete && !Model.AutomatedPlayActive).ToString().ToLowerInvariant())">
                         <div class="seat-heading">
                             <p class="eyebrow">YOU</p>
                             @if (!Model.IsComplete && Model.HasRound)
@@ -134,7 +134,7 @@
                     </section>
                     @foreach (var computer in Model.ComputerPlayers)
                     {
-                        <section class="player-seat computer-seat" aria-label="@computer.Name" data-player-name="@computer.Name">
+                        <section class="player-seat computer-seat" aria-label="@computer.Name" data-player-name="@computer.Name" data-current-turn="@((Model.CurrentComputerPlayerName == computer.Name).ToString().ToLowerInvariant())">
                             <div class="seat-heading"><p class="eyebrow">@computer.Name</p><span class="hand-tag">Strategy player</span></div>
                             @foreach (var hand in computer.Hands)
                             {
