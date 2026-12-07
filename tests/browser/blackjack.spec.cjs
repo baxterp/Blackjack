@@ -141,24 +141,6 @@ test('Result overlay resolves the human hand and can deal the next hand', async 
 	await expect(page.locator('.human-seat .player-hand')).toBeVisible();
 });
 
-test('Surrender overlay shows the net loss and can be dismissed', async ({ page }) => {
-	await page.goto('/');
-	await page.getByRole('button', { name: 'New session' }).click();
-	await page.locator('#Wager').fill('10');
-	await page.locator('form.deal-form #Wager').fill('10');
-	await expect(page.locator('form.deal-form #Wager')).toHaveValue('10');
-	await page.getByRole('button', { name: 'Deal cards' }).click();
-	await expect(page.getByRole('button', { name: 'Surrender' })).toBeEnabled();
-	await page.getByRole('button', { name: 'Surrender' }).click();
-
-	await waitForResult(page);
-	await expect(page.locator('#result-overlay')).toHaveAttribute('data-outcome', 'loss');
-	await expect(page.locator('.result-amount')).toHaveText('-£5.00');
-	await page.keyboard.press('Escape');
-	await expect(page.locator('#result-overlay')).toBeHidden();
-	await expect(page.getByRole('button', { name: 'Deal cards' })).toBeVisible();
-});
-
 test('Push overlay shows an even bankroll result', async ({ page }) => {
 	await page.goto('/');
 	await page.getByRole('button', { name: 'New session' }).click();
@@ -184,15 +166,19 @@ test('Bust overlay shows the busted player hand instead of the dealer hand', asy
 	await expect(page.locator('.result-hands')).not.toContainText('Dealer');
 });
 
-test('Double doubles the practice wager and ends the hand after one card', async ({ page }) => {
+test('Double and Surrender are hidden and direct requests are rejected', async ({ page }) => {
 	await dealPlayableHand(page);
-	await expect(page.getByRole('button', { name: 'Double' })).toBeEnabled();
-	await page.getByRole('button', { name: 'Double' }).click();
+	await expect(page.getByRole('button', { name: 'Double' })).toHaveCount(0);
+	await expect(page.getByRole('button', { name: 'Surrender' })).toHaveCount(0);
 
-	await expect(humanHands(page).locator('.playing-card')).toHaveCount(3);
-	await expect(humanHands(page)).toContainText('wager £200.00');
-	await waitForResult(page);
-	await expect(page.locator('.notice-result')).toBeVisible();
+	const token = await page.locator('input[name="__RequestVerificationToken"]').first().getAttribute('value');
+	for (const action of ['Double', 'Surrender']) {
+		const response = await page.request.post('/?handler=Action', {
+			form: { action, __RequestVerificationToken: token }
+		});
+		expect(await response.text()).toContain('That action is not available for this hand.');
+	}
+	await expect(page.getByRole('button', { name: 'Hit' })).toBeVisible();
 });
 
 test('Split creates two hands from a pair', async ({ page }) => {
@@ -205,15 +191,6 @@ test('Split creates two hands from a pair', async ({ page }) => {
 	} else {
 		await expect(page.getByText('Hole card hidden')).toBeVisible();
 	}
-});
-
-test('Surrender resolves the hand and reveals the dealer cards', async ({ page }) => {
-	await dealPlayableHand(page);
-	await page.getByRole('button', { name: 'Surrender' }).click();
-
-	await expect(humanHands(page)).toContainText('Surrendered');
-	await waitForResult(page);
-	await expect(page.getByText('Hole card hidden')).toHaveCount(0);
 });
 
 test('Advice toggle and new-session buttons update the displayed state', async ({ page }) => {
@@ -242,16 +219,13 @@ test('Table rule variants apply between hands and reset the shoe and count', asy
 	await page.locator('#BlackjackPayout').selectOption('1.2');
 	await page.locator('#MaximumSplitHands').selectOption('2');
 	await page.getByLabel('Dealer hits soft 17').check();
-	await page.getByLabel('Allow double after split').uncheck();
-	await page.getByLabel('Allow surrender').uncheck();
 	await page.getByRole('button', { name: 'Apply rules' }).click();
 
 	await expect(page.locator('.active-rules')).toContainText('1 deck ·');
 	await expect(page.locator('.active-rules')).toContainText('dealer hits soft 17');
 	await expect(page.locator('.active-rules')).toContainText('6:5 blackjack');
 	await expect(page.locator('.active-rules')).toContainText('2 split hands max');
-	await expect(page.locator('.active-rules')).toContainText('no double after split');
-	await expect(page.locator('.active-rules')).toContainText('no surrender');
+	await expect(page.locator('.active-rules')).not.toContainText(/double|surrender/i);
 	await expect(page.locator('.status-card').filter({ hasText: 'Shoe remaining' }).locator('strong')).toHaveText('52');
 	await expect(page.locator('.status-card').filter({ hasText: 'Running count' }).locator('strong')).toHaveText('0');
 
@@ -273,8 +247,6 @@ test('Table rules stay locked during a hand, including direct handler posts', as
 			DealerHitsSoft17: 'true',
 			BlackjackPayout: '1.2',
 			MaximumSplitHands: '2',
-			AllowDoubleAfterSplit: 'false',
-			AllowSurrender: 'false',
 			__RequestVerificationToken: token
 		}
 	});

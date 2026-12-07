@@ -279,9 +279,7 @@
                 <div class="action-buttons">
                     <form method="post" asp-page-handler="Action"><input type="hidden" name="action" value="Hit" /><button type="submit" class="button button-primary @(Model.AdviceEnabled && Model.CanHit && Model.RecommendedAction == "Hit" ? "recommended-action" : "")" disabled="@(!Model.CanHit)">Hit</button></form>
                     <form method="post" asp-page-handler="Action"><input type="hidden" name="action" value="Stand" /><button type="submit" class="button button-secondary @(Model.AdviceEnabled && Model.CanStand && Model.RecommendedAction == "Stand" ? "recommended-action" : "")" disabled="@(!Model.CanStand)">Stand</button></form>
-                    <form method="post" asp-page-handler="Action"><input type="hidden" name="action" value="Double" /><button type="submit" class="button button-secondary @(Model.AdviceEnabled && Model.CanDouble && Model.RecommendedAction == "Double" ? "recommended-action" : "")" disabled="@(!Model.CanDouble)">Double</button></form>
                     <form method="post" asp-page-handler="Action"><input type="hidden" name="action" value="Split" /><button type="submit" class="button button-secondary @(Model.AdviceEnabled && Model.CanSplit && Model.RecommendedAction == "Split" ? "recommended-action" : "")" disabled="@(!Model.CanSplit)">Split</button></form>
-                    <form method="post" asp-page-handler="Action"><input type="hidden" name="action" value="Surrender" /><button type="submit" class="button button-secondary @(Model.AdviceEnabled && Model.CanSurrender && Model.RecommendedAction == "Surrender" ? "recommended-action" : "")" disabled="@(!Model.CanSurrender)">Surrender</button></form>
                 </div>
                 <p class="panel-note">Unavailable actions are disabled based on the hand and your practice bankroll.</p>
             }
@@ -358,8 +356,6 @@
                         </select>
                     </div>
                     <label class="rule-toggle"><input asp-for="DealerHitsSoft17" /> Dealer hits soft 17</label>
-                    <label class="rule-toggle"><input asp-for="AllowDoubleAfterSplit" /> Allow double after split</label>
-                    <label class="rule-toggle"><input asp-for="AllowSurrender" /> Allow surrender</label>
                 </div>
                 <div class="rules-actions">
                     <button type="submit" class="button button-primary">Apply rules</button>

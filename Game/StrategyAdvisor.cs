@@ -10,6 +10,18 @@ public sealed class StrategyAdvisor
         var countAction = rules.DeckCount == 6
             ? GetCountDeviation(hand, dealerUpCard, trueCount)
             : null;
+        if (basicAction == PlayerAction.Double)
+        {
+            basicAction = PlayerAction.Hit;
+        }
+        if (basicAction == PlayerAction.Surrender)
+        {
+            basicAction = PlayerAction.Hit;
+        }
+        if (countAction?.Action is PlayerAction.Double or PlayerAction.Surrender)
+        {
+            countAction = null;
+        }
         var tableDescription = DescribeRules(rules);
         if (countAction is null)
         {
@@ -41,9 +53,7 @@ public sealed class StrategyAdvisor
     {
         var soft17 = rules.DealerHitsSoft17 ? "dealer hits soft 17" : "dealer stands on soft 17";
         var payout = rules.BlackjackPayout == 1.5m ? "3:2" : "6:5";
-        var doubleAfterSplit = rules.AllowDoubleAfterSplit ? "double after split allowed" : "double after split disabled";
-        var surrender = rules.AllowSurrender ? "surrender allowed" : "surrender disabled";
-        return $"Selected table rules: {rules.DeckCount} decks, {soft17}, {payout} blackjack, {doubleAfterSplit}, {surrender}";
+        return $"Selected table rules: {rules.DeckCount} decks, {soft17}, {payout} blackjack";
     }
 
     private static PlayerAction GetBasicAction(Hand hand, Card dealerUpCard, BlackjackRules rules)
@@ -59,7 +69,6 @@ public sealed class StrategyAdvisor
             if (pairValue == 7 && dealer is >= 2 and <= 7) return PlayerAction.Split;
             if (pairValue == 6 && dealer is >= 2 and <= 6) return PlayerAction.Split;
             if (pairValue is 2 or 3 && dealer is >= 2 and <= 7) return PlayerAction.Split;
-            if (pairValue == 4 && rules.AllowDoubleAfterSplit && dealer is 5 or 6) return PlayerAction.Split;
         }
 
         if (hand.IsSoft)
@@ -79,7 +88,7 @@ public sealed class StrategyAdvisor
             };
         }
 
-        if (rules.AllowSurrender && !hand.IsSplitHand && hand.Cards.Count == 2)
+        if (!hand.IsSplitHand && hand.Cards.Count == 2)
         {
             if (total == 16 && dealer is >= 9 and <= 11) return PlayerAction.Surrender;
             if (total == 15 && dealer == 10) return PlayerAction.Surrender;

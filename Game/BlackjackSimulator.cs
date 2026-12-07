@@ -131,7 +131,9 @@ public sealed class BlackjackSimulator
                 }
 
                 var recommended = advisor.Advise(hand, round.DealerCards[0], trueCount, round.Rules).RecommendedAction;
-                var action = IsComputerActionAllowed(round, computer, hand, recommended) ? recommended : PlayerAction.Hit;
+                var action = IsComputerActionAllowed(round, computer, hand, recommended) && recommended is not (PlayerAction.Double or PlayerAction.Surrender)
+                    ? recommended
+                    : recommended == PlayerAction.Stand ? PlayerAction.Stand : PlayerAction.Hit;
                 switch (action)
                 {
                     case PlayerAction.Stand:
@@ -251,10 +253,9 @@ public sealed class BlackjackSimulator
         {
             PlayerAction.Hit => true,
             PlayerAction.Stand => true,
-            PlayerAction.Double => hand.Cards.Count == 2 &&
-                (!hand.IsSplitHand || round.Rules.AllowDoubleAfterSplit) && table.Bankroll >= hand.Wager,
+            PlayerAction.Double => false,
             PlayerAction.Split => hand.CanSplit && round.PlayerHands.Count < round.Rules.MaximumSplitHands && table.Bankroll >= hand.Wager,
-            PlayerAction.Surrender => round.Rules.AllowSurrender && round.PlayerHands.Count == 1 && hand.Cards.Count == 2,
+            PlayerAction.Surrender => false,
             _ => false
         };
     }

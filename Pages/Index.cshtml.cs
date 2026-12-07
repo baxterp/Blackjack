@@ -31,12 +31,6 @@ public sealed class IndexModel(
     [BindProperty]
     public int MaximumSplitHands { get; set; } = 4;
 
-    [BindProperty]
-    public bool AllowDoubleAfterSplit { get; set; } = true;
-
-    [BindProperty]
-    public bool AllowSurrender { get; set; } = true;
-
     public decimal Bankroll { get; private set; }
     public int RunningCount { get; private set; }
     public decimal TrueCount { get; private set; }
@@ -62,9 +56,7 @@ public sealed class IndexModel(
     public bool UsesCountDeviation { get; private set; }
     public bool CanHit { get; private set; }
     public bool CanStand { get; private set; }
-    public bool CanDouble { get; private set; }
     public bool CanSplit { get; private set; }
-    public bool CanSurrender { get; private set; }
     public bool CanConfigure { get; private set; }
     public string ActiveRulesSummary { get; private set; } = string.Empty;
     public string DealerSoft17Label { get; private set; } = string.Empty;
@@ -177,9 +169,7 @@ public sealed class IndexModel(
                 DeckCount = DeckCount,
                 DealerHitsSoft17 = DealerHitsSoft17,
                 BlackjackPayout = BlackjackPayout,
-                MaximumSplitHands = MaximumSplitHands,
-                AllowDoubleAfterSplit = AllowDoubleAfterSplit,
-                AllowSurrender = AllowSurrender
+                MaximumSplitHands = MaximumSplitHands
             });
             count.Reset(table.Rules.DeckCount);
             SaveState(table, count);
@@ -298,12 +288,10 @@ public sealed class IndexModel(
         DealerHitsSoft17 = table.Rules.DealerHitsSoft17;
         BlackjackPayout = table.Rules.BlackjackPayout;
         MaximumSplitHands = table.Rules.MaximumSplitHands;
-        AllowDoubleAfterSplit = table.Rules.AllowDoubleAfterSplit;
-        AllowSurrender = table.Rules.AllowSurrender;
         CanConfigure = table.Round is null or { IsComplete: true };
         DealerSoft17Label = table.Rules.DealerHitsSoft17 ? "dealer hits soft 17" : "dealer stands on soft 17";
         var deckLabel = table.Rules.DeckCount == 1 ? "deck" : "decks";
-        ActiveRulesSummary = $"{table.Rules.DeckCount} {deckLabel} · {DealerSoft17Label} · {FormatPayout(table.Rules.BlackjackPayout)} blackjack · {table.Rules.MaximumSplitHands} split hands max · {(table.Rules.AllowDoubleAfterSplit ? "double after split" : "no double after split")} · {(table.Rules.AllowSurrender ? "surrender allowed" : "no surrender")}";
+        ActiveRulesSummary = $"{table.Rules.DeckCount} {deckLabel} · {DealerSoft17Label} · {FormatPayout(table.Rules.BlackjackPayout)} blackjack · {table.Rules.MaximumSplitHands} split hands max";
         AdviceEnabled = HttpContext.Session.GetString(AdviceKey) != "false";
 
         var round = table.Round;
@@ -426,9 +414,7 @@ public sealed class IndexModel(
 
         CanHit = simulator.IsActionAllowed(table, PlayerAction.Hit);
         CanStand = simulator.IsActionAllowed(table, PlayerAction.Stand);
-        CanDouble = simulator.IsActionAllowed(table, PlayerAction.Double);
         CanSplit = simulator.IsActionAllowed(table, PlayerAction.Split);
-        CanSurrender = simulator.IsActionAllowed(table, PlayerAction.Surrender);
 
         if (AdviceEnabled && round.DealerCards.Count > 0)
         {
