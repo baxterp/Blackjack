@@ -159,6 +159,9 @@ button, input, select { font: inherit; }
   .status-card strong { font-size: 1.55rem; }
   .dealer-area, .player-area { padding: 1.25rem 1rem; }
   .player-seats { grid-template-columns: 1fr; }
+  .player-seats { display: flex; flex-direction: column; }
+  .player-seat.human-seat { order: 3; }
+  .player-seat.computer-seat { order: 1; }
   .player-seat { display: grid; grid-template-columns: minmax(96px, .35fr) minmax(0, 1fr); align-items: start; gap: .35rem; }
   .seat-heading { grid-row: 1; align-items: flex-start; flex-direction: column; }
   .player-seat .player-hand { grid-column: 2; grid-row: 1; }
