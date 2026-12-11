@@ -9,7 +9,7 @@
 .site-nav,
 .footer-inner {
   display: flex;
-  width: min(1180px, calc(100% - 48px));
+  width: min(1060px, calc(100% - 48px));
   align-items: center;
   margin: 0 auto;
 }
